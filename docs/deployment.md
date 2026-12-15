@@ -106,7 +106,11 @@ Hinweise:
 
 | Variable | Standard | Bedeutung |
 | --- | --- | --- |
-| `AI_BACKEND` | automatisch | `api` (API-Schlüssel) oder `subscription` (Claude-Abo, siehe [claude-abo.md](claude-abo.md)). Ohne Angabe gilt `api`, wenn ein Schlüssel gesetzt ist, sonst `subscription` |
+| `AI_BACKEND` | automatisch | `api` (API-Schlüssel), `subscription` (Claude-Abo, siehe [claude-abo.md](claude-abo.md)) oder `ollama` (eigener Rechner, siehe [ollama.md](ollama.md)). Ohne Angabe gilt `api`, wenn ein Schlüssel gesetzt ist, sonst `subscription` |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `gemma3:27b-it-q8_0` | Ollama-Server und Modell für `AI_BACKEND=ollama`, siehe [ollama.md](ollama.md) |
+| `OLLAMA_NUM_CTX`, `OLLAMA_KEEP_ALIVE`, `OLLAMA_TEMPERATURE` | `16384`, `30m`, `0.6` | Kontextgröße, Verweildauer des Modells im Speicher, Temperatur |
+| `OLLAMA_WAKE_URL`, `OLLAMA_WAKE_TOKEN`, `OLLAMA_WAKE_TARGET` | leer, leer, `ollama-pc` | Schlafenden Rechner per HTTP wecken (`POST` mit `{"target": …}` und Bearer-Token) |
+| `OLLAMA_WAKE_TIMEOUT_SECONDS`, `OLLAMA_LOAD_TIMEOUT_SECONDS` | `180`, `900` | Wartezeit auf den Rechner nach dem Wecken und auf das Laden des Modells |
 | `CLAUDE_CODE_OAUTH_TOKEN` | leer | Token aus `claude setup-token` für `AI_BACKEND=subscription`, alternativ zur Eingabe unter Einstellungen |
 | `API_KEY` | leer | API-Schlüssel (Konto 1) |
 | `API_KEYS` | leer | Mehrere Schlüssel, komma-getrennt, optional `Name=Schlüssel`. Reihenfolge ist Priorität |

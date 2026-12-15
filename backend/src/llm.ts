@@ -9,6 +9,7 @@ import {
   recordHeaders,
 } from "./accounts.js";
 import type { HistoryMessage, SystemBlock } from "./prompt.js";
+import { OllamaAbortedError, OllamaError, streamViaOllama } from "./ollama.js";
 import {
   AbortedError,
   SubscriptionError,
@@ -113,8 +114,18 @@ const streamSubscription = async (input: StreamInput): Promise<StreamResult> => 
   }
 };
 
+const streamOllama = async (input: StreamInput): Promise<StreamResult> => {
+  try {
+    return await streamViaOllama(input);
+  } catch (error) {
+    if (error instanceof OllamaAbortedError) throw new StreamAbortedError(error.partial, { cause: error });
+    throw error;
+  }
+};
+
 export const streamReply = async (input: StreamInput): Promise<StreamResult> => {
   if (config.backend === "subscription") return streamSubscription(input);
+  if (config.backend === "ollama") return streamOllama(input);
   const accounts = availableAccounts();
   if (accounts.length === 0) throw new AllAccountsExhaustedError(earliestAvailability());
   const progress = { started: false };
@@ -145,7 +156,7 @@ const fallbackTitle = (text: string): string => {
 export const initialTitle = fallbackTitle;
 
 export const generateTitle = async (userText: string, assistantText: string): Promise<string> => {
-  if (config.backend === "subscription") return fallbackTitle(userText);
+  if (config.backend !== "api") return fallbackTitle(userText);
   try {
     const response = await primaryClient().messages.create({
       model: config.titleModel,
@@ -175,6 +186,9 @@ export const generateTitle = async (userText: string, assistantText: string): Pr
 };
 
 export const describeError = (error: unknown): { status: number; message: string } => {
+  if (error instanceof OllamaError) {
+    return { status: error.kind === "not_waking" ? 503 : 502, message: error.message };
+  }
   if (error instanceof SubscriptionError) {
     if (error.kind === "limited") {
       const at = error.until ?? subscriptionAvailableAt();
@@ -228,6 +242,7 @@ let windowCache: number | null = null;
 
 export const getContextWindow = async (): Promise<number> => {
   if (config.backend === "subscription") return 1000000;
+  if (config.backend === "ollama") return config.ollama.numCtx;
   if (windowCache) return windowCache;
   try {
     const info = await primaryClient().models.retrieve(config.model);

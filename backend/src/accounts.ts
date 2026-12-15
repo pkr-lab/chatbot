@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.js";
 import { getSetting, setSetting } from "./db.js";
+import { ollamaView } from "./ollama.js";
 import { subscriptionView } from "./subscription.js";
 
 export interface LimitEntry {
@@ -158,6 +159,7 @@ export const markFailure = (name: string, error: unknown): boolean => {
 
 export const accountViews = (now = Date.now()): AccountView[] => {
   if (config.backend === "subscription") return [subscriptionView(now)];
+  if (config.backend === "ollama") return [ollamaView()];
   const activeName = availableAccounts(now)[0]?.name;
   return states.map((state) => ({
     name: state.name,

@@ -91,7 +91,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
               content: error.partial.text,
               thinking: error.partial.thinking || null,
               stop_reason: "aborted",
-              model: config.model,
+              model: config.backend === "ollama" ? config.ollama.model : config.model,
             })
           : null;
         emit(res, "stopped", { message: stored, chat: getChat(chatId) });

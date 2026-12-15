@@ -98,6 +98,8 @@ const server = app.listen(config.port, () => {
   console.log(`Modell: ${config.model} (Aufwand ${config.effort}), Fallback: ${config.enableFallback ? "an" : "aus"}`);
   if (config.backend === "subscription") {
     console.log("Anbindung: Claude-Abo (Token unter Einstellungen oder CLAUDE_CODE_OAUTH_TOKEN)");
+  } else if (config.backend === "ollama") {
+    console.log(`Anbindung: Ollama ${config.ollama.url}, Modell ${config.ollama.model}, Kontext ${config.ollama.numCtx}`);
   } else if (!config.hasCredentials) {
     console.warn("WARNUNG: API_KEY ist nicht gesetzt. Antworten sind erst mit gültigem Schlüssel möglich.");
   }
