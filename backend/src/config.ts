@@ -74,12 +74,14 @@ const readAccounts = (): AccountConfig[] => {
 };
 
 const requestedBackend = read("AI_BACKEND")?.toLowerCase();
-const backend: "api" | "subscription" =
-  requestedBackend === "api" || requestedBackend === "subscription"
+const backend: "api" | "subscription" | "ollama" =
+  requestedBackend === "api" || requestedBackend === "subscription" || requestedBackend === "ollama"
     ? requestedBackend
     : readAccounts().length > 0
       ? "api"
       : "subscription";
+
+const ollamaNumCtx = readInt("OLLAMA_NUM_CTX", 16384);
 
 const model = read("AI_MODEL") ?? "claude-opus-5-5";
 const fallbackModels = ["claude-opus-5-5", "claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"];
@@ -93,7 +95,21 @@ export const config = {
   claudeToken: read("CLAUDE_CODE_OAUTH_TOKEN"),
   accounts: readAccounts(),
   apiBaseUrl: read("API_BASE_URL"),
-  hasCredentials: backend === "subscription" || readAccounts().length > 0,
+  hasCredentials: backend === "subscription" || backend === "ollama" || readAccounts().length > 0,
+  ollama: {
+    url: (read("OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/+$/, ""),
+    model: read("OLLAMA_MODEL") ?? "gemma3:27b-it-q8_0",
+    numCtx: ollamaNumCtx,
+    keepAlive: read("OLLAMA_KEEP_ALIVE") ?? "30m",
+    temperature: readFloat("OLLAMA_TEMPERATURE", 0.6),
+    wakeUrl: read("OLLAMA_WAKE_URL"),
+    wakeToken: read("OLLAMA_WAKE_TOKEN"),
+    wakeTarget: read("OLLAMA_WAKE_TARGET") ?? "ollama-pc",
+    wakeTimeoutMs: readInt("OLLAMA_WAKE_TIMEOUT_SECONDS", 180) * 1000,
+    wakePollMs: readInt("OLLAMA_WAKE_POLL_MS", 2000),
+    loadTimeoutMs: readInt("OLLAMA_LOAD_TIMEOUT_SECONDS", 900) * 1000,
+    firstTokenTimeoutMs: readInt("OLLAMA_FIRST_TOKEN_TIMEOUT_SECONDS", 900) * 1000,
+  },
   model,
   effort: readEffort(),
   maxTokens: readInt("MAX_TOKENS", 64000),
@@ -102,7 +118,10 @@ export const config = {
     fallbackSetting === "auto"
       ? fallbackModels.some((prefix) => model.startsWith(prefix))
       : ["1", "true", "yes", "on"].includes(fallbackSetting),
-  maxContextChars: readInt("MAX_CONTEXT_CHARS", 400000),
+  maxContextChars: readInt(
+    "MAX_CONTEXT_CHARS",
+    backend === "ollama" ? Math.max(4000, Math.floor((ollamaNumCtx - 4096) * 2.8)) : 400000,
+  ),
   showThinking: readBool("SHOW_THINKING", true),
   adminEmail: read("ADMIN_EMAIL")?.toLowerCase(),
   adminPassword: read("ADMIN_PASSWORD"),

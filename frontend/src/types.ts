@@ -29,12 +29,12 @@ export interface AppConfig {
   showThinking: boolean;
   maxMessageChars: number;
   apiConfigured: boolean;
-  backend: "api" | "subscription";
+  backend: "api" | "subscription" | "ollama";
   accountCount: number;
 }
 
 export interface ClaudeLoginStatus {
-  backend: "api" | "subscription";
+  backend: "api" | "subscription" | "ollama";
   connected: boolean;
   source: "env" | "ui" | null;
   account: { status: "ok" | "limited" | "credit" | "invalid"; until: number | null };
