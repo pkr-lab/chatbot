@@ -1,0 +1,22 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: pkr-lab/.github/.github/workflows/release.yml@29d33af890fab11db793797f302e42d5bf9182ff # v1.2.1
+    with:
+      changelog: false
