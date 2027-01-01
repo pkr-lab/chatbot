@@ -32,7 +32,7 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 ## Bekannte Grenzen
 
 - **Mail als zweiter Faktor.** Wer Passwort und Postfach besitzt, kommt rein. Die Passwort-Zurücksetzen-Funktion hängt am Postfach. Ein Authenticator (TOTP) wäre ein von der Mail unabhängiger zweiter Faktor und ist eine mögliche Erweiterung.
-- **Sperrung durch Dritte.** Wer eine Adresse kennt, kann sie mit 3 Fehleingaben für 24 Stunden sperren. Der Zugriff selbst wird dadurch nicht möglich. Administratoren und der Reset per Mail heben die Sperre auf.
+- **Sperrung durch Dritte.** Wer eine E-Mail-Adresse kennt, kann das Konto nur mit 20 Fehleingaben von mindestens sieben IP-Adressen für 24 Stunden sperren. Der Zugriff selbst wird dadurch nicht möglich. Administratoren und der Reset per Mail heben die Sperre auf.
 - **Begrenzungen im Arbeitsspeicher.** Sie gelten je Container und werden bei einem Neustart zurückgesetzt. Mehrere Container hinter einem Load Balancer würden sie nicht teilen.
 - **Keine Protokollierung ins Audit-System.** Anmeldungen und Admin-Aktionen stehen im Container-Log, ohne Codes.
 - **Daten an Dritte.** Chatinhalte gehen zur Beantwortung an die KI-API.
@@ -42,7 +42,7 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 
 | Bereich | Maßnahme |
 | --- | --- |
-| Zugang | Allowlist, Passwort (scrypt) plus Einmalcode (HMAC, an den Ablauf gebunden), Sperre nach 3 Fehlversuchen für 24 Stunden (persistent), keine Benutzer-Enumeration |
+| Zugang | Allowlist, Passwort (scrypt) plus Einmalcode (HMAC, an den Ablauf gebunden), Sperre nach 3 Fehlversuchen je IP oder 20 je Konto für 24 Stunden (persistent), keine Benutzer-Enumeration |
 | Passwort-Reset | Einmal-Link per Mail im URL-Fragment, nur als Hash gespeichert, beendet alle Sitzungen |
 | Sitzung | Zufallstoken 256 Bit, Hash in der Datenbank, serverseitig widerrufbar, Idle- und Höchstdauer |
 | Cookie | `HttpOnly`, `SameSite=Strict`, `Secure` und `__Host-` hinter HTTPS |

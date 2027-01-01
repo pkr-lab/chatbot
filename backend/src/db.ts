@@ -260,6 +260,8 @@ const stmts = {
      ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start, locked_until = excluded.locked_until`,
   ),
   clearAttempt: db.prepare("DELETE FROM login_attempts WHERE key = ?"),
+  clearAttemptPrefix: db.prepare("DELETE FROM login_attempts WHERE substr(key, 1, ?) = ?"),
+  lockedPrefix: db.prepare<[number, string], { until: number | null }>("SELECT MAX(locked_until) AS until FROM login_attempts WHERE substr(key, 1, ?) = ?"),
   purgeAttempts: db.prepare("DELETE FROM login_attempts WHERE locked_until < ? AND window_start < ?"),
   clearPassword: db.prepare("UPDATE users SET password_hash = NULL WHERE id = ?"),
   deleteSessionsExcept: db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?"),
@@ -445,6 +447,15 @@ export const recordFailure = (key: string, max: number, windowMs: number, lockMs
 
 export const clearAttempts = (key: string): void => {
   stmts.clearAttempt.run(key);
+};
+
+export const clearAttemptsByPrefix = (prefix: string): void => {
+  stmts.clearAttemptPrefix.run(prefix.length, prefix);
+};
+
+export const lockedUntilByPrefix = (prefix: string): number => {
+  const until = stmts.lockedPrefix.get(prefix.length, prefix)?.until ?? 0;
+  return until > Date.now() ? until : 0;
 };
 
 export const resetPassword = (userId: number): void => {

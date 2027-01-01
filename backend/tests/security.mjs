@@ -236,18 +236,19 @@ const run = async () => {
   const until = f3.data.lockedUntil;
   check("Sperre dauert 24 Stunden", Math.abs(until - Date.now() - 24 * 3600 * 1000) < 60000);
   const sinceLocked = mails.length;
-  const rightButLocked = await loginPassword(fresh(), "nutzer@example.com", USER_PW);
+  const rightButLocked = await loginPassword(lockUser, "nutzer@example.com", USER_PW);
   check("Auch das richtige Passwort wird während der Sperre abgelehnt", rightButLocked.status === 423);
   await sleep(500);
   check("Während der Sperre wird kein Code verschickt", mails.length === sinceLocked);
   const lockedUnknown = fresh();
   for (let index = 0; index < 3; index += 1) await loginPassword(lockedUnknown, "gibtsnicht@example.com", "falsch-falsch-1");
-  check("Unbekannte Adressen werden gleich behandelt (ebenfalls gesperrt)", (await loginPassword(fresh(), "gibtsnicht@example.com", "falsch-falsch-1")).status === 423);
+  check("Unbekannte Adressen werden gleich behandelt (ebenfalls gesperrt)", (await loginPassword(lockedUnknown, "gibtsnicht@example.com", "falsch-falsch-1")).status === 423);
   check("Sitzung des gesperrten Benutzers bleibt unberührt", (await u.call("GET", "/api/chats")).status === 200);
 
   await stopServer();
   await startServer();
-  check("Sperre überlebt einen Neustart", (await loginPassword(fresh(), "nutzer@example.com", USER_PW)).status === 423);
+  check("Sperre überlebt einen Neustart", (await loginPassword(lockUser, "nutzer@example.com", USER_PW)).status === 423);
+  check("Fremde Fehlversuche sperren die Anmeldung von anderer Adresse nicht", (await loginPassword(fresh(), "nutzer@example.com", USER_PW)).status === 200);
 
   const adminAgain = fresh();
   const adminLogin = await fullLogin(adminAgain, ADMIN, ADMIN_PW);
@@ -299,14 +300,14 @@ const run = async () => {
   console.log("\n== Reset hebt Sperre auf ==");
   const lockAgain = fresh();
   for (let index = 0; index < 3; index += 1) await loginPassword(lockAgain, "nutzer@example.com", "falsch-falsch-9");
-  check("Konto ist gesperrt", (await loginPassword(fresh(), "nutzer@example.com", NEW_PW)).status === 423);
+  check("Konto ist gesperrt", (await loginPassword(lockAgain, "nutzer@example.com", NEW_PW)).status === 423);
   await sleep(1100);
   const sinceUnlock = mails.length;
   await fresh().call("POST", "/api/auth/forgot", { email: "nutzer@example.com" });
   const unlockToken = await tokenFrom("nutzer@example.com", sinceUnlock);
   const FINAL_PW = "Endgueltiges-Passwort-55";
   await setPassword("n", unlockToken, FINAL_PW);
-  check("Nach Reset per Mail ist die Sperre aufgehoben", (await fullLogin(fresh(), "nutzer@example.com", FINAL_PW)).status === 200);
+  check("Nach Reset per Mail ist die Sperre aufgehoben", (await fullLogin(lockAgain, "nutzer@example.com", FINAL_PW)).status === 200);
 
   console.log("\n== Passwort im Admin-Panel zurücksetzen ==");
   const nutzerSession = fresh();
@@ -368,6 +369,41 @@ const run = async () => {
   check("Passwörter liegen als scrypt-Hash vor", /scrypt\$32768\$8\$1\$/.test(dbBytes));
   check("Reset-Token liegen nicht im Klartext in der Datenbank", ![inviteToken, resetToken, adminResetToken].some((token) => dbBytes.includes(token)));
   check("Weder Passwörter noch Codes im Server-Log", ![ADMIN_PW, USER_PW, NEW_PW, FINAL_PW, code1].some((secret) => serverLog.includes(secret)));
+
+  console.log("\n== Parallele Anfragen ==");
+  const doubleAdmin = fresh();
+  await fullLogin(doubleAdmin, ADMIN, ADMIN_PW);
+  const sinceDouble = mails.length;
+  await doubleAdmin.call("POST", "/api/admin/users", { email: "doppelt@example.com" });
+  const doubleToken = await tokenFrom("doppelt@example.com", sinceDouble);
+  const doubleReset = await Promise.all(
+    ["Erstes-Passwort-fuer-den-Link-1", "Zweites-Passwort-fuer-den-Link-2"].map((password) => fresh().call("POST", "/api/auth/reset", { token: doubleToken, password })),
+  );
+  const doubleStatus = doubleReset.map((r) => r.status).sort().join(" ");
+  check("Reset-Link wirkt auch bei gleichzeitigen Anfragen nur einmal", doubleStatus === "200 400", doubleStatus);
+  await sleep(1200);
+  const burst = fresh();
+  const guesses = Array.from({ length: 5 }, (_, index) => burst.call("POST", "/api/auth/login", { email: ADMIN, password: `geraten-geraten-${index}` }));
+  await sleep(10);
+  const lateCorrect = await burst.call("POST", "/api/auth/login", { email: ADMIN, password: ADMIN_PW });
+  await Promise.all(guesses);
+  check("Gleichzeitige Anfragen umgehen die Kontosperre nicht", lateCorrect.status === 423, String(lateCorrect.status));
+
+  console.log("\n== Sperre des ganzen Kontos ==");
+  const distributed = [];
+  for (let index = 0; index < 20; index += 1) distributed.push((await fresh().call("POST", "/api/auth/login", { email: "verteilt@example.com", password: "falsch-falsch-1" })).status);
+  check("Verteilte Versuche: 20. Fehlversuch sperrt das Konto", distributed.slice(0, 19).every((status) => status === 401) && distributed[19] === 423, distributed.join(" "));
+  check("Danach ist auch eine neue Adresse gesperrt", (await fresh().call("POST", "/api/auth/login", { email: "verteilt@example.com", password: "falsch-falsch-1" })).status === 423);
+
+  await sleep(1200);
+  const victim = fresh();
+  const sinceVictim = mails.length;
+  const victimStep = await loginPassword(victim, ADMIN, ADMIN_PW);
+  const victimCode = await codeFrom(ADMIN, sinceVictim);
+  const stranger = fresh();
+  for (let index = 0; index < 5; index += 1) await stranger.call("POST", "/api/auth/verify", { email: ADMIN, code: "123456", challenge: "y".repeat(43) });
+  const victimDone = await victim.call("POST", "/api/auth/verify", { email: ADMIN, code: victimCode, challenge: victimStep.data.challenge });
+  check("Fremde Code-Anfragen ohne passende Challenge entwerten den Code nicht", victimDone.status === 200, `${victimStep.status} ${victimDone.status}`);
 
   console.log("\n== Begrenzung je IP ==");
   const flood = fresh();
