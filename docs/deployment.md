@@ -132,6 +132,8 @@ Hinweise:
 | `SHOW_THINKING` | `true` | Denkprozess anzeigen |
 | `MAX_CONTEXT_CHARS` | aus `OLLAMA_NUM_CTX` | Verlaufsbudget je Anfrage in Zeichen |
 | `MAX_MESSAGE_CHARS` | `100000` | Maximale Länge einer Nutzernachricht |
+| `KNOWLEDGE_DIR` | leer | Ordner mit der Wissensdatenbank (`*.md`, `themen.json`, `plaudi.json`). Leer: keine |
+| `KNOWLEDGE_MAX_CHARS` | `14000` | Obergrenze für den Wissensauszug je Antwort |
 | `SYSTEM_PROMPT` | eingebaut | Ersetzt den Basisprompt |
 | `TZ` | `Europe/Berlin` | Zeitzone für Datum im Prompt und Uhrzeiten |
 | `PORT`, `DATA_DIR`, `PUBLIC_DIR` | `3000`, `/data`, `/app/public` | Im Image bereits passend gesetzt |

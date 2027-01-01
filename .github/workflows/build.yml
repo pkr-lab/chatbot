@@ -45,6 +45,7 @@ jobs:
           node tests/security.mjs
           node tests/session-expiry.mjs
           node tests/ollama.mjs
+          node tests/wissen.mjs
 
   image:
     name: Image bauen

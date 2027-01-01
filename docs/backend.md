@@ -10,6 +10,7 @@ Node.js 22, TypeScript, Express 5, `better-sqlite3`. Quellcode in `backend/src`,
 | `mailer.ts` | Mailversand über Webhook, SMTP oder Konsole |
 | `ollama.ts` | Streaming-Aufruf, Wecken, Vorladen, PC-Status, Tipp-Meldung |
 | `llm.ts` | Titel aus der ersten Nachricht, Kontextfenster, Fehlertexte |
+| `knowledge.ts` | Wählt per Stichwort die passenden Wissensdateien |
 | `prompt.ts` | Systemprompt und Verlauf je Chat |
 | `chat-runner.ts` | Ablauf einer Antwort: SSE öffnen, streamen, speichern, Abbruch. Verwaltet laufende Antworten je Chat |
 | `routes.ts` | REST-Endpunkte, Eingabevalidierung |

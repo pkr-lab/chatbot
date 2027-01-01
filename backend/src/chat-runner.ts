@@ -63,8 +63,8 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
   try {
     if (userMessage) emit(res, "user", userMessage);
 
-    const history = buildHistory(chatId);
-    const system = buildSystem(userId);
+    const system = buildSystem(userId, chatId);
+    const history = buildHistory(chatId, system.reduce((sum, block) => sum + block.text.length, 0));
 
     let result;
     try {

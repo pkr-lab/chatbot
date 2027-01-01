@@ -65,6 +65,8 @@ export const config = {
     loadTimeoutMs: readInt("OLLAMA_LOAD_TIMEOUT_SECONDS", 900) * 1000,
     firstTokenTimeoutMs: readInt("OLLAMA_FIRST_TOKEN_TIMEOUT_SECONDS", 900) * 1000,
   },
+  knowledgeDir: read("KNOWLEDGE_DIR"),
+  knowledgeMaxChars: readInt("KNOWLEDGE_MAX_CHARS", 14000),
   maxContextChars: readInt("MAX_CONTEXT_CHARS", Math.max(4000, Math.floor((ollamaNumCtx - 4096) * 2.8))),
   showThinking: readBool("SHOW_THINKING", true),
   adminEmail: read("ADMIN_EMAIL")?.toLowerCase(),
