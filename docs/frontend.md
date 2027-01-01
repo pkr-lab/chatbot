@@ -9,10 +9,12 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 | `main.tsx` | Startet den Bootstrap-Request noch vor dem Rendern und lädt den Markdown-Chunk im Leerlauf vor |
 | `App.tsx` | Zustände Laden, Anmeldung, Fehler, bereit. Das Layout (`Shell`) fügt Seitenleiste, Chat und Eingabe zusammen |
 | `api.ts` | REST-Client, Bootstrap-Prefetch, SSE-Parser (`streamRequest`) |
-| `hooks/useChatApp.ts` | Gesamte Logik: Chats, Nachrichten, Streaming, Abbruch, Wiederholen, Suche, Nutzung, Kontext |
+| `hooks/useChatApp.ts` | Gesamte Logik: Chats, Nachrichten, Streaming, Abbruch, Wiederholen, Suche, Kontext |
 | `hooks/useTheme.ts` | Hell, Dunkel oder System, gespeichert im `localStorage` |
 | `components/Sidebar.tsx` | Logo, Chatliste mit Gruppen, Suche, Umbenennen, Anheften, Löschen |
-| `components/UsagePanel.tsx` | Limits je Konto mit Balken und Reset-Zeit |
+| `hooks/usePc.ts` | PC-Status abfragen, einschalten, Tippen melden |
+| `components/PriorityNotice.tsx` | Wöchentlicher Hinweis, dass andere Aufgaben Vorrang haben |
+| `components/PcGate.tsx` | Bildschirm mit „PC einschalten“, solange der PC nicht bereit ist |
 | `components/ContextMeter.tsx` | Kontextbelegung und Verlauf unter dem Eingabefeld |
 | `components/ChatView.tsx` | Nachrichtenliste, Auto-Scroll, Leerzustand, Fehler- und Hinweisbanner |
 | `components/Markdown.tsx` | Markdown mit GFM, Syntaxhervorhebung, Kopieren-Button an Codeblöcken |
@@ -20,7 +22,7 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 
 ## Ablauf und Zustand
 
-- **Start**: `GET /api/bootstrap` liefert Konfiguration, Einstellungen, Chatliste, Nutzung und den geöffneten Chat in einer Anfrage. Ein `401` zeigt die Anmeldung.
+- **Start**: `GET /api/bootstrap` liefert Konfiguration, Einstellungen, Chatliste und den geöffneten Chat in einer Anfrage. Ein `401` zeigt die Anmeldung.
 - **Senden**: Die Nutzernachricht erscheint sofort (optimistisch, negative ID) und wird durch das `user`-Ereignis ersetzt.
 - **Streaming**: Textteile werden gesammelt und höchstens einmal pro Bildschirmaktualisierung gerendert (`requestAnimationFrame`).
 - **Verbindungsverlust**: Endet der Stream ohne `done`, `stopped` oder `error`, fragt das Frontend den Chat alle 1,5 Sekunden ab, bis `busy` falsch ist. Das gilt auch nach einem Neuladen während einer Antwort.

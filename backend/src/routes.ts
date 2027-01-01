@@ -1,14 +1,14 @@
 import express, { type Response, type Router } from "express";
-import { accountViews } from "./accounts.js";
 import { currentUser } from "./auth.js";
 import { dropTrailingAssistant, isBusy, runCompletion, stopChat } from "./chat-runner.js";
-import { getContextWindow, initialTitle } from "./llm.js";
-import { isConnected } from "./subscription.js";
+import { contextWindow, initialTitle } from "./llm.js";
+import { keepPcAwake, pcStatus, startPc } from "./ollama.js";
 import { config } from "./config.js";
 import {
   createChat,
   deleteChat,
   getOwnedChat,
+  getUserSetting,
   insertMessage,
   listChats,
   listMessages,
@@ -24,22 +24,21 @@ import { buildHistory, getCustomInstructions } from "./prompt.js";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 120;
 const MAX_INSTRUCTIONS = 4000;
+const NOTICE_KEY = "priorityNoticeSeenAt";
+const NOTICE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const noticeDue = (userId: number): boolean => Date.now() - Number(getUserSetting(userId, NOTICE_KEY) ?? 0) >= NOTICE_INTERVAL_MS;
 
 const publicConfig = () => ({
   showThinking: config.showThinking,
   maxMessageChars: config.maxMessageChars,
-  apiConfigured: config.backend === "subscription" ? isConnected() : config.hasCredentials,
-  backend: config.backend,
-  accountCount: config.accounts.length,
 });
-
-const usageFor = (res: Response) => (currentUser(res).role === "admin" ? accountViews() : []);
 
 const settingsFor = (userId: number) => ({
   customInstructions: getCustomInstructions(userId),
 });
 
-const contextOf = async (chatId: string) => {
+const contextOf = (chatId: string) => {
   const messages = listMessages(chatId);
   const lastReply = [...messages].reverse().find((item) => item.role === "assistant" && item.input_tokens !== null);
   const history = buildHistory(chatId);
@@ -50,7 +49,7 @@ const contextOf = async (chatId: string) => {
     : 0;
   return {
     usedTokens: lastReply ? (lastReply.input_tokens ?? 0) + (lastReply.output_tokens ?? 0) + Math.round(trailing) : estimated,
-    windowTokens: await getContextWindow(),
+    windowTokens: contextWindow(),
     historyMessages: history.length,
     totalMessages: messages.length,
     historyChars,
@@ -71,7 +70,7 @@ export const apiRouter = (): Router => {
     next();
   });
 
-  router.get("/bootstrap", async (req, res) => {
+  router.get("/bootstrap", (req, res) => {
     const user = currentUser(res);
     const requested = typeof req.query.chat === "string" && UUID.test(req.query.chat) ? req.query.chat : null;
     const chat = requested ? getOwnedChat(requested, user.id) : undefined;
@@ -79,14 +78,28 @@ export const apiRouter = (): Router => {
       user: { id: user.id, email: user.email, role: user.role },
       config: publicConfig(),
       settings: settingsFor(user.id),
+      priorityNotice: noticeDue(user.id),
       chats: listChats(user.id),
-      usage: usageFor(res),
-      detail: chat ? { chat, messages: listMessages(chat.id), busy: isBusy(chat.id), context: await contextOf(chat.id) } : null,
+      detail: chat ? { chat, messages: listMessages(chat.id), busy: isBusy(chat.id), context: contextOf(chat.id) } : null,
     });
   });
 
-  router.get("/usage", (_req, res) => {
-    res.json(usageFor(res));
+  router.post("/notice/priority", (_req, res) => {
+    setUserSetting(currentUser(res).id, NOTICE_KEY, String(Date.now()));
+    res.status(204).end();
+  });
+
+  router.get("/pc/status", async (_req, res) => {
+    res.json(await pcStatus());
+  });
+
+  router.post("/pc/wake", (_req, res) => {
+    res.status(202).json(startPc());
+  });
+
+  router.post("/pc/typing", (_req, res) => {
+    void keepPcAwake();
+    res.status(204).end();
   });
 
   router.get("/config", (_req, res) => {
@@ -129,13 +142,13 @@ export const apiRouter = (): Router => {
     res.json({ chat, messages: listMessages(chat.id), busy: isBusy(chat.id) });
   });
 
-  router.get("/chats/:id/context", async (req, res) => {
+  router.get("/chats/:id/context", (req, res) => {
     const chat = ownChat(req.params.id, res);
     if (!chat) {
       res.status(404).json({ error: "Chat nicht gefunden." });
       return;
     }
-    res.json(await contextOf(chat.id));
+    res.json(contextOf(chat.id));
   });
 
   router.patch("/chats/:id", (req, res) => {

@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
-import type { AppConfig, AuthUser, ManagedUser, Settings } from "../types";
-import { ClaudeLogin } from "./ClaudeLogin";
+import type { AuthUser, ManagedUser, Settings } from "../types";
 import { Icon } from "./Icon";
 import { PasswordField } from "./PasswordField";
 
 interface SettingsDialogProps {
   user: AuthUser;
   settings: Settings;
-  config: AppConfig;
   onSave: (settings: Settings) => void;
   onClose: () => void;
 }
 
 const MAX_INSTRUCTIONS = 4000;
 
-export const SettingsDialog = ({ user, settings, config, onSave, onClose }: SettingsDialogProps) => {
+export const SettingsDialog = ({ user, settings, onSave, onClose }: SettingsDialogProps) => {
   const [instructions, setInstructions] = useState(settings.customInstructions);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -176,16 +174,6 @@ export const SettingsDialog = ({ user, settings, config, onSave, onClose }: Sett
         </header>
 
         <div className="modal-body">
-          {!config.apiConfigured ? (
-            <div className="banner error" role="alert">
-              <p>
-                {config.backend === "subscription"
-                  ? "Claude ist noch nicht verbunden. Ein Administrator muss unter Einstellungen ein Token eintragen."
-                  : "Auf dem Server ist kein API_KEY gesetzt. Ohne Schlüssel kann Plaudi nicht antworten."}
-              </p>
-            </div>
-          ) : null}
-
           <section>
             <h3>Eigene Anweisungen</h3>
             <p className="hint">Gelten für alle Chats, zum Beispiel Anrede, Tonfall oder Hintergrundwissen über dich.</p>
@@ -201,8 +189,6 @@ export const SettingsDialog = ({ user, settings, config, onSave, onClose }: Sett
               {instructions.length} / {MAX_INSTRUCTIONS}
             </div>
           </section>
-
-          {user.role === "admin" && config.backend === "subscription" ? <ClaudeLogin /> : null}
 
           {user.role === "admin" ? (
             <section>

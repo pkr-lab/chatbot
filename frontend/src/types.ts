@@ -28,43 +28,15 @@ export interface ChatDetail {
 export interface AppConfig {
   showThinking: boolean;
   maxMessageChars: number;
-  apiConfigured: boolean;
-  backend: "api" | "subscription" | "ollama";
-  accountCount: number;
 }
 
-export interface ClaudeLoginStatus {
-  backend: "api" | "subscription" | "ollama";
-  connected: boolean;
-  source: "env" | "ui" | null;
-  account: { status: "ok" | "limited" | "credit" | "invalid"; until: number | null };
-  limits: { type: string; status: "allowed" | "allowed_warning" | "rejected"; utilization: number | null; resetsAt: number | null }[];
+export interface PcStatus {
+  state: "off" | "starting" | "ready";
+  error: string | null;
 }
 
 export interface Settings {
   customInstructions: string;
-}
-
-export interface LimitEntry {
-  limit: number | null;
-  remaining: number | null;
-  reset: string | null;
-}
-
-export interface Limits {
-  requests: LimitEntry;
-  tokens: LimitEntry;
-  inputTokens: LimitEntry;
-  outputTokens: LimitEntry;
-  updatedAt: number;
-}
-
-export interface AccountUsage {
-  name: string;
-  active: boolean;
-  status: "ok" | "limited" | "credit" | "invalid";
-  until: number | null;
-  limits: Limits | null;
 }
 
 export interface ChatContext {
@@ -93,8 +65,8 @@ export interface Bootstrap {
   user: AuthUser;
   config: AppConfig;
   settings: Settings;
+  priorityNotice: boolean;
   chats: Chat[];
-  usage: AccountUsage[];
   detail: (ChatDetail & { context: ChatContext }) | null;
 }
 

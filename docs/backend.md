@@ -1,17 +1,17 @@
 # Backend
 
-Node.js 22, TypeScript, Express 5, `better-sqlite3`, `@anthropic-ai/sdk`. Quellcode in `backend/src`, Build nach `backend/dist`.
+Node.js 22, TypeScript, Express 5, `better-sqlite3`. Quellcode in `backend/src`, Build nach `backend/dist`.
 
 | Modul | Aufgabe |
 | --- | --- |
-| `config.ts` | Liest alle Umgebungsvariablen, validiert sie und liefert ein unveränderliches `config`-Objekt. Parst auch die Kontenliste |
+| `config.ts` | Liest alle Umgebungsvariablen, validiert sie und liefert ein unveränderliches `config`-Objekt. |
 | `db.ts` | Öffnet SQLite (WAL-Modus, Fremdschlüssel), legt das Schema an, kapselt alle SQL-Statements als vorbereitete Abfragen |
 | `auth.ts` | Anmeldung per E-Mail-Code, serverseitige Sitzungen, Begrenzungen, Herkunftsschutz, Benutzerverwaltung |
 | `mailer.ts` | Mailversand über Webhook, SMTP oder Konsole |
-| `accounts.ts` | Konten-Pool: ein SDK-Client je Konto, Sperrzeiten, Rate-Limit-Werte aus den Antwort-Headern, Wechsel bei Limit |
-| `llm.ts` | Streaming-Aufruf, Konto-Wiederholung, Titel-Erzeugung, Kontextfenster des Modells, Übersetzung von API-Fehlern |
+| `ollama.ts` | Streaming-Aufruf, Wecken, Vorladen, PC-Status, Tipp-Meldung |
+| `llm.ts` | Titel aus der ersten Nachricht, Kontextfenster, Fehlertexte |
 | `prompt.ts` | Systemprompt und Verlauf je Chat |
-| `chat-runner.ts` | Ablauf einer Antwort: SSE öffnen, streamen, speichern, Abbruch, Titel. Verwaltet laufende Antworten je Chat |
+| `chat-runner.ts` | Ablauf einer Antwort: SSE öffnen, streamen, speichern, Abbruch. Verwaltet laufende Antworten je Chat |
 | `routes.ts` | REST-Endpunkte, Eingabevalidierung |
 | `index.ts` | Express-Setup, Sicherheits-Header, Komprimierung und Caching statischer Dateien, SPA-Fallback, geordnetes Herunterfahren |
 

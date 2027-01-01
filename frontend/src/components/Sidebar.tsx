@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ThemeMode } from "../hooks/useTheme";
-import type { AccountUsage, Chat } from "../types";
+import type { Chat } from "../types";
 import { groupChats } from "../utils";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
-import { UsagePanel } from "./UsagePanel";
 
 interface SidebarProps {
   chats: Chat[];
@@ -13,7 +12,6 @@ interface SidebarProps {
   onQuery: (query: string) => void;
   activeId: string | null;
   generatingId: string | null;
-  usage: AccountUsage[];
   open: boolean;
   userEmail: string;
   themeMode: ThemeMode;
@@ -139,7 +137,6 @@ export const Sidebar = ({
   onQuery,
   activeId,
   generatingId,
-  usage,
   open,
   userEmail,
   themeMode,
@@ -208,8 +205,6 @@ export const Sidebar = ({
             ))
           )}
         </nav>
-
-        {usage.length > 0 ? <UsagePanel accounts={usage} /> : null}
 
         <div className="whoami" title={userEmail}>
           {userEmail}

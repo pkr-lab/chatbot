@@ -106,14 +106,10 @@ Hinweise:
 
 | Variable | Standard | Bedeutung |
 | --- | --- | --- |
-| `AI_BACKEND` | automatisch | `api` (API-Schlüssel), `subscription` (Claude-Abo, siehe [claude-abo.md](claude-abo.md)) oder `ollama` (eigener Rechner, siehe [ollama.md](ollama.md)). Ohne Angabe gilt `api`, wenn ein Schlüssel gesetzt ist, sonst `subscription` |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `gemma3:27b-it-q8_0` | Ollama-Server und Modell für `AI_BACKEND=ollama`, siehe [ollama.md](ollama.md) |
-| `OLLAMA_NUM_CTX`, `OLLAMA_KEEP_ALIVE`, `OLLAMA_TEMPERATURE` | `16384`, `30m`, `0.6` | Kontextgröße, Verweildauer des Modells im Speicher, Temperatur |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `gemma3:27b-it-q8_0` | Ollama-Server und Modell, siehe [ollama.md](ollama.md) |
+| `OLLAMA_NUM_CTX`, `OLLAMA_KEEP_ALIVE`, `OLLAMA_TEMPERATURE` | `16384`, `4m`, `0.6` | Kontextgröße, Verweildauer des Modells im Speicher, Temperatur |
 | `OLLAMA_WAKE_URL`, `OLLAMA_WAKE_TOKEN`, `OLLAMA_WAKE_TARGET` | leer, leer, `ollama-pc` | Schlafenden Rechner per HTTP wecken (`POST` mit `{"target": …}` und Bearer-Token) |
 | `OLLAMA_WAKE_TIMEOUT_SECONDS`, `OLLAMA_LOAD_TIMEOUT_SECONDS` | `180`, `900` | Wartezeit auf den Rechner nach dem Wecken und auf das Laden des Modells |
-| `CLAUDE_CODE_OAUTH_TOKEN` | leer | Token aus `claude setup-token` für `AI_BACKEND=subscription`, alternativ zur Eingabe unter Einstellungen |
-| `API_KEY` | leer | API-Schlüssel (Konto 1) |
-| `API_KEYS` | leer | Mehrere Schlüssel, komma-getrennt, optional `Name=Schlüssel`. Reihenfolge ist Priorität |
 | `ADMIN_PASSWORD` | leer | Startpasswort des ersten Administrators, wird nur gesetzt, wenn noch keins existiert |
 | `PUBLIC_URL` | `http://localhost:3000` | Öffentliche Adresse für Links in Mails. Im Betrieb zwingend setzen |
 | `RESET_TTL_MINUTES`, `INVITE_TTL_HOURS` | `30`, `24` | Gültigkeit von Reset- und Einladungslinks |
@@ -133,13 +129,8 @@ Hinweise:
 | `COOKIE_SECURE` | `false` | Auf `true` setzen, wenn die Seite per HTTPS ausgeliefert wird |
 | `TRUST_PROXY` | `false` | Anzahl vorgeschalteter Proxys (`1`), damit das Login-Limit die echte IP sieht |
 | `HOST_PORT` | `3000` | Port auf dem Host (nur Compose) |
-| `AI_MODEL` | `claude-opus-5-5` | Modell |
-| `AI_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh`, `max` |
-| `MAX_TOKENS` | `64000` | Obergrenze je Antwort, Denken zählt mit |
-| `ENABLE_FALLBACK` | `auto` | Serverseitiger Fallback bei Ablehnungen: `auto`, `true`, `false` |
-| `TITLE_MODEL` | `claude-haiku-5-5` | Modell für Chat-Titel |
-| `SHOW_THINKING` | `true` | Zusammenfassung des Denkprozesses anzeigen |
-| `MAX_CONTEXT_CHARS` | `400000` | Verlaufsbudget je Anfrage in Zeichen |
+| `SHOW_THINKING` | `true` | Denkprozess anzeigen |
+| `MAX_CONTEXT_CHARS` | aus `OLLAMA_NUM_CTX` | Verlaufsbudget je Anfrage in Zeichen |
 | `MAX_MESSAGE_CHARS` | `100000` | Maximale Länge einer Nutzernachricht |
 | `SYSTEM_PROMPT` | eingebaut | Ersetzt den Basisprompt |
 | `TZ` | `Europe/Berlin` | Zeitzone für Datum im Prompt und Uhrzeiten |
@@ -187,6 +178,4 @@ Der Volume-Name ergibt sich aus dem Projektordner, `docker volume ls` zeigt ihn 
 ## Sicherheit
 
 - Der Zugang ist immer geschützt. Für den Betrieb im Internet ist HTTPS Pflicht, siehe [sicherheit.md](sicherheit.md).
-- Ein Ausgabenlimit in der Konsole des KI-Anbieters begrenzt das Risiko zusätzlich.
-- API-Schlüssel stehen nur in `.env` und werden nie an den Browser gesendet. `.env` ist in `.gitignore` eingetragen.
-- Alle Chatinhalte werden zur Beantwortung an die KI-API gesendet.
+- Alle Chatinhalte gehen nur an den eigenen Ollama-Rechner. Das Wake-Token steht nur in `.env` und wird nie an den Browser gesendet.

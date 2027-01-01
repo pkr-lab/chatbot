@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, setUnauthorizedHandler, streamRequest } from "../api";
-import type { AccountUsage, AppConfig, Bootstrap, Chat, ChatContext, ChatError, Message, Settings, StreamState } from "../types";
+import type { AppConfig, Bootstrap, Chat, ChatContext, ChatError, Message, Settings, StreamState } from "../types";
 
 const NEW_CHAT_KEY = "new";
 const POLL_MS = 1500;
@@ -33,10 +33,7 @@ export interface ChatApp {
   remoteBusy: boolean;
   config: AppConfig;
   settings: Settings;
-  usage: AccountUsage[];
   context: ChatContext | null;
-  notice: string | null;
-  dismissNotice: () => void;
   setSettings: (settings: Settings) => void;
   openChat: (id: string | null) => void;
   send: (text: string) => Promise<boolean>;
@@ -58,16 +55,13 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
   const [remoteBusy, setRemoteBusy] = useState(() => initial.detail?.busy ?? false);
   const [config] = useState<AppConfig>(initial.config);
   const [settings, setSettings] = useState<Settings>(initial.settings);
-  const [usage, setUsage] = useState<AccountUsage[]>(initial.usage);
   const [context, setContext] = useState<ChatContext | null>(initial.detail?.context ?? null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Chat[] | null>(null);
 
   const activeRef = useRef<string | null>(activeId);
 
   const refreshMeters = useCallback((chatId: string) => {
-    api.usage().then(setUsage).catch(() => undefined);
     api
       .context(chatId)
       .then((value) => {
@@ -112,7 +106,6 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
     setMessages([]);
     setRemoteBusy(false);
     setContext(null);
-    setNotice(null);
     if (!id) {
       setLoading(false);
       return;
@@ -227,7 +220,6 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
   const run = useCallback(
     async (chatId: string, path: string, body?: unknown, optimisticId?: number): Promise<void> => {
       setError(null);
-      setNotice(null);
       setStream({ chatId, text: "", thinking: "" });
       const visible = (): boolean => activeRef.current === chatId;
       let terminal = false;
@@ -245,7 +237,6 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
             pending.current.thinking += text;
             queueFlush();
           },
-          onSwitch: ({ from, to }) => setNotice(`${from} hat das Limit erreicht. Es wird mit ${to} weitergemacht.`),
           onDone: ({ message, chat }) => {
             if (visible()) setMessages((previous) => [...previous, message]);
             upsertChat(chat);
@@ -256,13 +247,9 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
             if (chat) upsertChat(chat);
             refreshMeters(chatId);
           },
-          onTitle: ({ id, title }) => {
-            setChats((previous) => previous.map((item) => (item.id === id ? { ...item, title } : item)));
-          },
           onError: (message) => {
             failed = true;
             setError({ chatId, message });
-            api.usage().then(setUsage).catch(() => undefined);
           },
         });
       } catch (failure) {
@@ -377,7 +364,6 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
   );
 
   const dismissError = useCallback(() => setError(null), []);
-  const dismissNotice = useCallback(() => setNotice(null), []);
 
   return {
     chats,
@@ -396,10 +382,7 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
     config,
     settings,
     setSettings,
-    usage,
     context,
-    notice,
-    dismissNotice,
     openChat: navigate,
     send,
     regenerate,
