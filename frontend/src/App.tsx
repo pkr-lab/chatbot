@@ -12,6 +12,7 @@ import { Sidebar } from "./components/Sidebar";
 import { useChatApp } from "./hooks/useChatApp";
 import { usePc } from "./hooks/usePc";
 import { useTheme } from "./hooks/useTheme";
+import { useViewportHeight } from "./hooks/useViewportHeight";
 import type { Bootstrap } from "./types";
 
 const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((module) => ({ default: module.SettingsDialog })));
@@ -145,6 +146,7 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
 type AuthState = { kind: "loading" } | { kind: "login" } | { kind: "error" } | { kind: "ready"; data: Bootstrap };
 
 export const App = () => {
+  useViewportHeight();
   if (window.location.pathname.startsWith("/reset")) return <ResetPassword />;
   return <Main />;
 };
