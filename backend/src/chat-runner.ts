@@ -63,7 +63,8 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
   try {
     if (userMessage) emit(res, "user", userMessage);
 
-    const system = buildSystem(userId, chatId);
+    const { blocks: system, sources } = buildSystem(userId, chatId);
+    const sourceList = sources.length > 0 ? sources.join("\n") : null;
     const history = buildHistory(chatId, system.reduce((sum, block) => sum + block.text.length, 0));
 
     let result;
@@ -71,6 +72,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
       result = await streamViaOllama({
         system,
         messages: history,
+        temperature: sources.length > 0 ? config.ollama.knowledgeTemperature : config.ollama.temperature,
         signal: controller.signal,
         onText: (delta) => emit(res, "delta", { text: delta }),
         onThinking: (delta) => emit(res, "thinking", { text: delta }),
@@ -84,6 +86,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
               content: error.partial.text,
               thinking: error.partial.thinking || null,
               stop_reason: "aborted",
+              sources: sourceList,
               model: config.ollama.model,
             })
           : null;
@@ -115,6 +118,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
       model: result.model,
       input_tokens: result.inputTokens,
       output_tokens: result.outputTokens,
+      sources: sourceList,
     });
 
     const chat = getChat(chatId) as ChatRow;

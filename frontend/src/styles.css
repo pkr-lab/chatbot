@@ -1670,3 +1670,18 @@ body {
     display: none;
   }
 }
+
+.sources {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.icon-button.rate[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+.memory-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

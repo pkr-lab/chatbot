@@ -17,6 +17,16 @@ export interface Message {
   input_tokens: number | null;
   output_tokens: number | null;
   created_at: number;
+  sources: string | null;
+  rating: number | null;
+}
+
+export interface Feedback {
+  message_id: number;
+  question: string;
+  answer: string;
+  sources: string | null;
+  created_at: number;
 }
 
 export interface ChatDetail {

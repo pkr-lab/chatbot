@@ -48,7 +48,7 @@ const dayFormatter = new Intl.DateTimeFormat("de-DE", {
 
 export const getCustomInstructions = (userId: number): string => getUserSetting(userId, "customInstructions") ?? "";
 
-export const buildSystem = (userId: number, chatId: string, now = Date.now()): SystemBlock[] => {
+export const buildSystem = (userId: number, chatId: string, now = Date.now()): { blocks: SystemBlock[]; sources: string[] } => {
   const base = config.systemPrompt ?? defaultSystemPrompt;
   const blocks: SystemBlock[] = [
     {
@@ -57,7 +57,7 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): S
     },
   ];
   const excerpt = knowledge.select(recentQuestions(chatId));
-  if (excerpt) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt}` });
+  if (excerpt.text) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt.text}` });
   const custom = getCustomInstructions(userId).trim();
   if (custom) {
     blocks.push({
@@ -65,7 +65,7 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): S
       text: `Eigene Anweisungen der Person, mit der du schreibst:\n${custom}`,
     });
   }
-  return blocks;
+  return { blocks, sources: excerpt.sources };
 };
 
 export const buildHistory = (chatId: string, reservedChars = 0): HistoryMessage[] => {

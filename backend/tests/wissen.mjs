@@ -15,15 +15,18 @@ write("ohne__muster.md", "Nie laden");
 write("themen.json", JSON.stringify({ dlrg: { "ausbildung/crash.md": "crash", "ausbildung/training.md": { muster: "training" } } }));
 write("plaudi.json", JSON.stringify({ profil: "dlrg", allgemein: "dlrg", ausschliessen: ["alle/00_regeln.md"], themen: { "psg/psg.md": "prävention" } }));
 
-const { select } = loadKnowledge(dir, 1000);
+const knowledge = loadKnowledge(dir, 1000);
+const select = (question) => knowledge.select(question).text;
+assert.deepEqual(knowledge.select("Reverse Proxy").sources, []);
+assert.equal(knowledge.select("crash").sources.length, 2);
 assert.equal(select("Was ist ein Reverse Proxy?"), "");
 assert.match(select("Wann ist der Crashkurs?"), /Vereinsdaten[\s\S]*Crashkurs-Wissen/);
 assert.doesNotMatch(select("Wann ist der Crashkurs?"), /Trainingszeiten|PLATZHALTER|E-Mail-Regeln/);
 assert.match(select("Wer hilft bei Prävention?"), /Ansprechpersonen/);
 assert.match(select("Was macht die DLRG?"), /Vereinsdaten/);
 assert.doesNotMatch(select("Was macht die DLRG?"), /Crashkurs|Trainingszeiten|Nie laden/);
-assert.doesNotMatch(loadKnowledge(dir, 30).select("crash training training"), /Crashkurs-Wissen/);
-assert.equal(loadKnowledge(undefined, 1000).select("crash"), "");
+assert.doesNotMatch(loadKnowledge(dir, 30).select("crash training training").text, /Crashkurs-Wissen/);
+assert.equal(loadKnowledge(undefined, 1000).select("crash").text, "");
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("Wissensauswahl funktioniert");

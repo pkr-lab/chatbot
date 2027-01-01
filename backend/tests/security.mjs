@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { spawn } from "node:child_process";
 import http from "node:http";
 import fs from "node:fs";
@@ -147,7 +148,7 @@ const run = async () => {
 
   console.log("\n== Zugriff ohne Anmeldung ==");
   const anon = fresh();
-  for (const [method, url] of [["GET", "/api/bootstrap"], ["GET", "/api/chats"], ["POST", "/api/chats"], ["GET", "/api/pc/status"], ["POST", "/api/pc/wake"], ["POST", "/api/pc/typing"], ["POST", "/api/notice/priority"], ["GET", "/api/admin/users"], ["POST", "/api/admin/users/1/reset-password"], ["POST", "/api/admin/users/1/unlock"], ["POST", "/api/auth/password"]]) {
+  for (const [method, url] of [["GET", "/api/bootstrap"], ["GET", "/api/chats"], ["POST", "/api/chats"], ["GET", "/api/pc/status"], ["POST", "/api/pc/wake"], ["POST", "/api/pc/typing"], ["POST", "/api/notice/priority"], ["POST", "/api/messages/1/rating"], ["GET", "/api/admin/feedback"], ["GET", "/api/admin/users"], ["POST", "/api/admin/users/1/reset-password"], ["POST", "/api/admin/users/1/unlock"], ["POST", "/api/auth/password"]]) {
     const r = await anon.call(method, url, method === "POST" ? {} : undefined);
     check(`${method} ${url} ohne Login -> 401`, r.status === 401, String(r.status));
   }
@@ -322,6 +323,29 @@ const run = async () => {
   check("Der Benutzer wählt das neue Passwort selbst über den Link", (await setPassword("n", adminResetToken, "Selbst-gewaehltes-Wort-31")).status === 200);
   check("Anmeldung mit dem selbst gewählten Passwort", (await fullLogin(fresh(), "nutzer@example.com", "Selbst-gewaehltes-Wort-31")).status === 200);
   check("Reset für unbekannten Benutzer -> 404", (await adminPanel.call("POST", "/api/admin/users/99999/reset-password")).status === 404);
+
+  console.log("\n== Bewertungen ==");
+  const rater = fresh();
+  await fullLogin(rater, "nutzer@example.com", "Selbst-gewaehltes-Wort-31");
+  const ratedChat = (await rater.call("POST", "/api/chats")).data;
+  const database = new Database(path.join(dataDir, "chatbot.sqlite"));
+  const insert = database.prepare("INSERT INTO messages (chat_id, role, content, sources, created_at) VALUES (?, ?, ?, ?, ?)");
+  insert.run(ratedChat.id, "user", "Testfrage", null, Date.now());
+  const answerId = Number(insert.run(ratedChat.id, "assistant", "Testantwort", "Verein", Date.now()).lastInsertRowid);
+  database.close();
+  const rate = (client, rating) => client.call("POST", `/api/messages/${answerId}/rating`, { rating });
+  check("Ungültige Bewertung -> 400", (await rate(rater, 5)).status === 400);
+  check("Fremde Antwort bewerten -> 404", (await rate(adminPanel, -1)).status === 404);
+  check("Eigene Antwort schlecht bewerten -> 204", (await rate(rater, -1)).status === 204);
+  check("Bewertung steht an der Antwort", (await rater.call("GET", `/api/chats/${ratedChat.id}`)).data.messages.at(-1).rating === -1);
+  check("Benutzer sieht die Auswertung nicht", (await rater.call("GET", "/api/admin/feedback")).status === 403);
+  const report = (await adminPanel.call("GET", "/api/admin/feedback")).data;
+  check("Admin sieht Frage, Antwort und Quellen ohne Namen", report.length === 1 && report[0].question === "Testfrage" && report[0].answer === "Testantwort" && report[0].sources === "Verein" && !JSON.stringify(report).includes("nutzer@"));
+  await rate(rater, 0);
+  check("Zurückgenommene Bewertung verschwindet", (await adminPanel.call("GET", "/api/admin/feedback")).data.length === 0);
+  await rate(rater, -1);
+  await rater.call("DELETE", `/api/chats/${ratedChat.id}`);
+  check("Mit dem Chat wird die Bewertung gelöscht", (await adminPanel.call("GET", "/api/admin/feedback")).data.length === 0);
 
   console.log("\n== Passwort ändern (angemeldet) ==");
   const changer = fresh();

@@ -6,6 +6,7 @@ import type { HistoryMessage, SystemBlock } from "./prompt.js";
 export interface StreamInput {
   system: SystemBlock[];
   messages: HistoryMessage[];
+  temperature?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
   onThinking: (delta: string) => void;
@@ -273,7 +274,7 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
           messages,
           stream: true,
           keep_alive: config.ollama.keepAlive,
-          options: { num_ctx: config.ollama.numCtx, temperature: config.ollama.temperature },
+          options: { num_ctx: config.ollama.numCtx, temperature: input.temperature ?? config.ollama.temperature },
         },
         signal: input.signal,
         timeoutMs: config.ollama.firstTokenTimeoutMs + 20 * 60 * 1000,

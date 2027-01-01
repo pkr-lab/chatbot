@@ -7,11 +7,14 @@ import { config } from "./config.js";
 import {
   createChat,
   deleteChat,
+  badFeedback,
+  getMessage,
   getOwnedChat,
   getUserSetting,
   insertMessage,
   listChats,
   listMessages,
+  rateMessage,
   renameChat,
   searchChats,
   setPinned,
@@ -57,6 +60,10 @@ const contextOf = (chatId: string) => {
   };
 };
 
+export const feedbackReport = (_req: express.Request, res: Response): void => {
+  res.json(badFeedback());
+};
+
 const ownChat = (id: string, res: Response): ChatRow | undefined => getOwnedChat(id, currentUser(res).id);
 
 export const apiRouter = (): Router => {
@@ -99,6 +106,24 @@ export const apiRouter = (): Router => {
 
   router.post("/pc/typing", (_req, res) => {
     void keepPcAwake();
+    res.status(204).end();
+  });
+
+  router.post("/messages/:messageId/rating", (req, res) => {
+    const message = getMessage(Number(req.params.messageId));
+    if (!message || message.role !== "assistant" || !ownChat(message.chat_id, res)) {
+      res.status(404).json({ error: "Antwort nicht gefunden." });
+      return;
+    }
+    const rating: unknown = req.body?.rating;
+    if (rating !== -1 && rating !== 0 && rating !== 1) {
+      res.status(400).json({ error: "rating muss -1, 0 oder 1 sein." });
+      return;
+    }
+    const question = listMessages(message.chat_id)
+      .filter((row) => row.role === "user" && row.id < message.id)
+      .at(-1);
+    rateMessage(message, question?.content ?? "", rating);
     res.status(204).end();
   });
 

@@ -11,6 +11,8 @@ Alle Pfade liegen unter `/api`. Anfragen und Antworten sind JSON, Fehler haben d
 | GET | `/api/config` | `{ showThinking, maxMessageChars }` |
 | GET | `/api/pc/status` | `{ state: "off" \| "starting" \| "ready", error }` |
 | POST | `/api/pc/wake` | Rechner einschalten, `202` |
+| POST | `/api/messages/:messageId/rating` | Eigene Antwort bewerten: `{rating: 1|-1|0}`, `204` |
+| GET | `/api/admin/feedback` | Nur Admin: die letzten 30 schlecht bewerteten Antworten mit Frage und Quellen, ohne Namen |
 | POST | `/api/notice/priority` | Vorrang-Hinweis bestätigen, `204`. `/api/bootstrap` meldet `priorityNotice: true`, wenn er nie oder vor mindestens 7 Tagen bestätigt wurde |
 | POST | `/api/pc/typing` | Modell geladen halten, `204` |
 | GET | `/api/settings` | `{ customInstructions }` |

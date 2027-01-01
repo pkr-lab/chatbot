@@ -19,11 +19,18 @@ interface KnowledgeFile {
   pattern: RegExp | null;
 }
 
-export interface Knowledge {
-  select: (question: string) => string;
+export interface Excerpt {
+  text: string;
+  sources: string[];
 }
 
-const empty: Knowledge = { select: () => "" };
+export interface Knowledge {
+  select: (question: string) => Excerpt;
+}
+
+const nothing = (): Excerpt => ({ text: "", sources: [] });
+const empty: Knowledge = { select: nothing };
+const titleOf = (name: string, text: string): string => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? name;
 
 const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8")) as T;
 
@@ -53,7 +60,7 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
       return [{ name, text, pattern: source ? new RegExp(source, "gi") : null }];
     });
 
-  const select = (question: string): string => {
+  const select = (question: string): Excerpt => {
     const hits = files
       .flatMap((file) => {
         const count = file.pattern ? (question.match(file.pattern)?.length ?? 0) : 0;
@@ -61,15 +68,17 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
       })
       .sort((a, b) => b.count - a.count)
       .map((hit) => hit.file);
-    if (hits.length === 0 && !general.test(question)) return "";
+    if (hits.length === 0 && !general.test(question)) return nothing();
     let total = 0;
     const selected: string[] = [];
+    const sources: string[] = [];
     for (const file of [...files.filter((candidate) => !candidate.pattern), ...hits]) {
       if (total + file.text.length > maxChars) continue;
       total += file.text.length;
       selected.push(`### ${file.name}\n\n${file.text}`);
+      sources.push(titleOf(file.name, file.text));
     }
-    return selected.join("\n\n");
+    return { text: selected.join("\n\n"), sources };
   };
 
   return { select };
