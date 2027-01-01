@@ -57,6 +57,7 @@ export const config = {
     numCtx: ollamaNumCtx,
     keepAlive: read("OLLAMA_KEEP_ALIVE") ?? "4m",
     temperature: readFloat("OLLAMA_TEMPERATURE", 0.6),
+    knowledgeTemperature: readFloat("OLLAMA_KNOWLEDGE_TEMPERATURE", 0.2),
     wakeUrl: read("OLLAMA_WAKE_URL"),
     wakeToken: read("OLLAMA_WAKE_TOKEN"),
     wakeTarget: read("OLLAMA_WAKE_TARGET") ?? "ollama-pc",

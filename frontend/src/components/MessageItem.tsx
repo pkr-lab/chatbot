@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, useState } from "react";
+import { api } from "../api";
 import type { Message } from "../types";
 import { formatDateTime, formatTokens } from "../utils";
 import { CopyButton } from "./CopyButton";
@@ -29,6 +30,35 @@ const stopNote = (reason: string | null): string | null => {
   return null;
 };
 
+const Rating = ({ id, initial }: { id: number; initial: number }) => {
+  const [rating, setRating] = useState(initial);
+
+  const rate = (value: number): void => {
+    const next = rating === value ? 0 : value;
+    setRating(next);
+    api.rate(id, next).catch(() => setRating(rating));
+  };
+
+  return (
+    <>
+      <button type="button" className="icon-button rate" aria-pressed={rating === 1} onClick={() => rate(1)} aria-label="Gute Antwort" title="Gute Antwort">
+        <Icon name="thumbUp" size={16} />
+      </button>
+      <button
+        type="button"
+        className="icon-button rate"
+        aria-pressed={rating === -1}
+        onClick={() => rate(-1)}
+        aria-label="Schlechte Antwort"
+        title="Schlechte Antwort: Frage und Antwort sieht dann der Admin"
+      >
+        <Icon name="thumbDown" size={16} />
+      </button>
+      {rating === -1 ? <span className="meta" role="status">Frage und Antwort sieht jetzt der Admin</span> : null}
+    </>
+  );
+};
+
 export const MessageItem = memo(({ message, showThinking, canRegenerate, onRegenerate }: MessageItemProps) => {
   if (message.role === "user") {
     return (
@@ -49,8 +79,10 @@ export const MessageItem = memo(({ message, showThinking, canRegenerate, onRegen
       {showThinking && message.thinking ? <Thinking text={message.thinking} /> : null}
       <LazyMarkdown text={message.content} />
       {note ? <p className="note">{note}</p> : null}
+      {message.sources ? <p className="sources">Quellen: {message.sources.split("\n").join(" · ")}</p> : null}
       <div className="message-actions">
         <CopyButton text={message.content} />
+        <Rating id={message.id} initial={message.rating ?? 0} />
         {canRegenerate ? (
           <button type="button" className="icon-button" onClick={onRegenerate} aria-label="Neu generieren" title="Neu generieren">
             <Icon name="refresh" size={16} />

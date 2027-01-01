@@ -1,4 +1,4 @@
-import type { AuthUser, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Message, PcStatus, Settings } from "./types";
+import type { AuthUser, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Feedback, Message, PcStatus, Settings } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -40,6 +40,8 @@ const json = (body: unknown): { method: string; body: string } => ({ method: "PO
 
 export const api = {
   confirmPriorityNotice: () => request<void>("/notice/priority", { method: "POST" }),
+  rate: (id: number, rating: number) => request<void>(`/messages/${id}/rating`, json({ rating })),
+  feedback: () => request<Feedback[]>("/admin/feedback"),
   pcStatus: () => request<PcStatus>("/pc/status"),
   pcWake: () => request<PcStatus>("/pc/wake", { method: "POST" }),
   pcTyping: () => request<void>("/pc/typing", { method: "POST" }),

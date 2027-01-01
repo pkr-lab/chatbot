@@ -14,6 +14,7 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 | `components/Sidebar.tsx` | Logo, Chatliste mit Gruppen, Suche, Umbenennen, Anheften, Löschen |
 | `hooks/useViewportHeight.ts` | Passt die Höhe auf Touch-Geräten an die eingeblendete Tastatur an |
 | `hooks/usePc.ts` | PC-Status abfragen, einschalten, Tippen melden |
+| `components/FeedbackList.tsx` | Admin: schlecht bewertete Antworten in den Einstellungen |
 | `components/PriorityNotice.tsx` | Wöchentlicher Hinweis, dass andere Aufgaben Vorrang haben |
 | `components/PcGate.tsx` | Bildschirm mit „PC einschalten“, solange der PC nicht bereit ist |
 | `components/ContextMeter.tsx` | Kontextbelegung und Verlauf unter dem Eingabefeld |

@@ -65,6 +65,16 @@ export interface MessageRow {
   input_tokens: number | null;
   output_tokens: number | null;
   created_at: number;
+  sources: string | null;
+  rating: number | null;
+}
+
+export interface FeedbackRow {
+  message_id: number;
+  question: string;
+  answer: string;
+  sources: string | null;
+  created_at: number;
 }
 
 export interface MemoryRow {
@@ -183,6 +193,24 @@ if (!chatColumns.some((column) => column.name === "user_id")) {
 }
 db.exec("CREATE INDEX IF NOT EXISTS idx_chats_user ON chats(user_id, updated_at)");
 
+const messageColumns = db.prepare<[], { name: string }>("PRAGMA table_info(messages)").all();
+if (!messageColumns.some((column) => column.name === "sources")) {
+  db.exec("ALTER TABLE messages ADD COLUMN sources TEXT");
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS feedback (
+    message_id INTEGER PRIMARY KEY,
+    chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    sources TEXT,
+    created_at INTEGER NOT NULL
+  );
+`);
+
+const MESSAGE_SELECT = "SELECT m.*, f.rating AS rating FROM messages m LEFT JOIN feedback f ON f.message_id = m.id";
+
 const stmts = {
   listChats: db.prepare<[number], ChatRow>("SELECT * FROM chats WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC"),
   getChat: db.prepare<[string], ChatRow>("SELECT * FROM chats WHERE id = ?"),
@@ -191,15 +219,23 @@ const stmts = {
   pinChat: db.prepare("UPDATE chats SET pinned = ? WHERE id = ?"),
   touchChat: db.prepare("UPDATE chats SET updated_at = ? WHERE id = ?"),
   deleteChat: db.prepare("DELETE FROM chats WHERE id = ?"),
-  listMessages: db.prepare<[string], MessageRow>("SELECT * FROM messages WHERE chat_id = ? ORDER BY id ASC"),
+  listMessages: db.prepare<[string], MessageRow>(`${MESSAGE_SELECT} WHERE m.chat_id = ? ORDER BY m.id ASC`),
   messagesSince: db.prepare<[string, number], MessageRow>(
     "SELECT * FROM messages WHERE chat_id = ? AND created_at >= ? ORDER BY id ASC",
   ),
   lastMessage: db.prepare<[string], MessageRow>("SELECT * FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT 1"),
-  getMessage: db.prepare<[number], MessageRow>("SELECT * FROM messages WHERE id = ?"),
+  getMessage: db.prepare<[number], MessageRow>(`${MESSAGE_SELECT} WHERE m.id = ?`),
+  putFeedback: db.prepare(
+    `INSERT INTO feedback (message_id, chat_id, rating, question, answer, sources, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(message_id) DO UPDATE SET rating = excluded.rating, created_at = excluded.created_at`,
+  ),
+  deleteFeedback: db.prepare("DELETE FROM feedback WHERE message_id = ?"),
+  badFeedback: db.prepare<[], FeedbackRow>(
+    "SELECT message_id, question, answer, sources, created_at FROM feedback WHERE rating = -1 ORDER BY created_at DESC LIMIT 30",
+  ),
   insertMessage: db.prepare(
-    `INSERT INTO messages (chat_id, role, content, thinking, stop_reason, model, input_tokens, output_tokens, created_at)
-     VALUES (@chat_id, @role, @content, @thinking, @stop_reason, @model, @input_tokens, @output_tokens, @created_at)`,
+    `INSERT INTO messages (chat_id, role, content, thinking, stop_reason, model, input_tokens, output_tokens, sources, created_at)
+     VALUES (@chat_id, @role, @content, @thinking, @stop_reason, @model, @input_tokens, @output_tokens, @sources, @created_at)`,
   ),
   deleteMessage: db.prepare("DELETE FROM messages WHERE id = ?"),
   memoryRows: db.prepare<[number, number, number], MemoryRow>(
@@ -322,6 +358,15 @@ export const deleteMessage = (id: number): void => {
   stmts.deleteMessage.run(id);
 };
 
+export const getMessage = (id: number): MessageRow | undefined => stmts.getMessage.get(id);
+
+export const rateMessage = (message: MessageRow, question: string, rating: -1 | 0 | 1): void => {
+  if (rating === 0) stmts.deleteFeedback.run(message.id);
+  else stmts.putFeedback.run(message.id, message.chat_id, rating, question, message.content, message.sources, Date.now());
+};
+
+export const badFeedback = (): FeedbackRow[] => stmts.badFeedback.all();
+
 export interface NewMessage {
   chat_id: string;
   role: Role;
@@ -331,6 +376,7 @@ export interface NewMessage {
   model?: string | null;
   input_tokens?: number | null;
   output_tokens?: number | null;
+  sources?: string | null;
 }
 
 export const insertMessage = (input: NewMessage): MessageRow => {
@@ -343,6 +389,7 @@ export const insertMessage = (input: NewMessage): MessageRow => {
     model: input.model ?? null,
     input_tokens: input.input_tokens ?? null,
     output_tokens: input.output_tokens ?? null,
+    sources: input.sources ?? null,
     created_at: Date.now(),
   });
   stmts.touchChat.run(Date.now(), input.chat_id);

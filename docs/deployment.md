@@ -132,6 +132,7 @@ Hinweise:
 | `SHOW_THINKING` | `true` | Denkprozess anzeigen |
 | `MAX_CONTEXT_CHARS` | aus `OLLAMA_NUM_CTX` | Verlaufsbudget je Anfrage in Zeichen |
 | `MAX_MESSAGE_CHARS` | `100000` | Maximale Länge einer Nutzernachricht |
+| `OLLAMA_KNOWLEDGE_TEMPERATURE` | `0.2` | Temperatur, wenn Wissen aus der Datenbank geladen ist |
 | `KNOWLEDGE_DIR` | leer | Ordner mit der Wissensdatenbank (`*.md`, `themen.json`, `plaudi.json`). Leer: keine |
 | `KNOWLEDGE_MAX_CHARS` | `14000` | Obergrenze für den Wissensauszug je Antwort |
 | `SYSTEM_PROMPT` | eingebaut | Ersetzt den Basisprompt |

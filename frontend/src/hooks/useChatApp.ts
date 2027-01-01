@@ -299,6 +299,8 @@ export const useChatApp = (initial: Bootstrap, onUnauthorized: () => void): Chat
         model: null,
         input_tokens: null,
         output_tokens: null,
+        sources: null,
+        rating: null,
         created_at: Date.now(),
       };
       setMessages((previous) => [...previous, optimistic]);

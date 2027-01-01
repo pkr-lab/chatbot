@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../api";
 import type { AuthUser, ManagedUser, Settings } from "../types";
+import { FeedbackList } from "./FeedbackList";
 import { Icon } from "./Icon";
 import { PasswordField } from "./PasswordField";
 
@@ -280,6 +281,8 @@ export const SettingsDialog = ({ user, settings, onSave, onClose }: SettingsDial
               ) : null}
             </section>
           ) : null}
+
+          {user.role === "admin" ? <FeedbackList /> : null}
 
           <section>
             <h3>Konto</h3>
