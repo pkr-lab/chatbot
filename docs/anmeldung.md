@@ -11,7 +11,7 @@ Passwörter werden mit scrypt (N=32768, r=8, p=1, zufälliges Salz) gehasht und 
 
 ## Sperre nach Fehlversuchen
 
-Nach **3 falschen Eingaben** (Passwort oder Code, `MAX_LOGIN_FAILURES`) ist der Zugang für **24 Stunden** gesperrt (`LOCK_HOURS`). Währenddessen wird auch das richtige Passwort abgelehnt und es wird kein Code verschickt. Die Fehlversuche zählen gemeinsam und werden erst nach einer vollständigen Anmeldung zurückgesetzt. Die Meldung nennt die verbleibenden Versuche und das Ende der Sperre.
+Nach **3 falschen Eingaben** (Passwort oder Code, `MAX_LOGIN_FAILURES`) von **einer Adresse (IP)** ist dieser Zugang für diese Adresse **24 Stunden** gesperrt (`LOCK_HOURS`). Nach **20 Fehlversuchen** über alle Adressen zusammen (`MAX_ACCOUNT_FAILURES`) ist das ganze Konto gesperrt. Während der Sperre wird auch das richtige Passwort abgelehnt und kein Code verschickt. Die Meldung nennt die verbleibenden Versuche und das Ende der Sperre. Anfragen zur Passwortprüfung für dasselbe Konto arbeitet der Server nacheinander ab, damit auch gleichzeitige Versuche einzeln zählen. Code-Eingaben ohne passenden Anmeldeablauf (`challenge`) zählen nicht.
 
 - Die Sperre steht in der Datenbank und übersteht Neustarts.
 - Unbekannte Adressen werden gleich behandelt, damit niemand erkennt, ob eine Adresse existiert.
@@ -19,7 +19,7 @@ Nach **3 falschen Eingaben** (Passwort oder Code, `MAX_LOGIN_FAILURES`) ist der 
 - Aufheben: Ein Administrator klickt *Entsperren*, oder der Benutzer setzt über „Passwort vergessen“ ein neues Passwort.
 - Auch die Passwortänderung im Konto sperrt nach 3 falschen aktuellen Passwörtern.
 
-Nachteil jeder solchen Sperre: Wer eine Adresse kennt, kann sie durch absichtliche Fehleingaben für einen Tag sperren. Der Zugriff selbst wird dadurch nicht möglich, und Administratoren oder der Reset per Mail heben die Sperre auf.
+Wer nur die E-Mail-Adresse kennt, sperrt damit zunächst nur seine eigene IP. Das ganze Konto lässt sich erst mit Versuchen von mindestens sieben Adressen sperren. Administratoren oder der Reset per Mail heben die Sperre auf. Die IP-Erkennung setzt ein passendes `TRUST_PROXY` voraus. Sehen alle Nutzer für den Server gleich aus, wirkt die Sperre wie eine Kontosperre.
 
 ## Passwort vergessen und Reset
 

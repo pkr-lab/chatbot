@@ -130,6 +130,7 @@ export const config = {
   inviteTtlHours: readFloat("INVITE_TTL_HOURS", 24),
   passwordMinLength: readInt("PASSWORD_MIN_LENGTH", 10),
   maxLoginFailures: readInt("MAX_LOGIN_FAILURES", 3),
+  maxAccountFailures: readInt("MAX_ACCOUNT_FAILURES", 20),
   lockHours: readFloat("LOCK_HOURS", 24),
   sessionSecret: read("SESSION_SECRET"),
   sessionIdleHours: readFloat("SESSION_IDLE_HOURS", 3),

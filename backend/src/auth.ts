@@ -10,6 +10,8 @@ import {
   adoptOrphans,
   bumpCodeAttempts,
   clearAttempts,
+  clearAttemptsByPrefix,
+  lockedUntilByPrefix,
   lockedUntil,
   recordFailure,
   resetPassword,
@@ -62,6 +64,20 @@ const newToken = (): string => crypto.randomBytes(32).toString("base64url");
 const LOCK_MS = config.lockHours * HOUR_MS;
 const FAILURE_WINDOW_MS = config.lockHours * HOUR_MS;
 const attemptKey = (email: string): string => `login:${email}`;
+const sourcePrefix = (email: string): string => `login-ip:${email}|`;
+
+const loginLock = (email: string, ip: string): number => Math.max(lockedUntil(attemptKey(email)), lockedUntil(sourcePrefix(email) + ip));
+
+const recordLoginFailure = (email: string, ip: string): { failures: number; lockedUntil: number } => {
+  const source = recordFailure(sourcePrefix(email) + ip, config.maxLoginFailures, FAILURE_WINDOW_MS, LOCK_MS);
+  const account = recordFailure(attemptKey(email), config.maxAccountFailures, FAILURE_WINDOW_MS, LOCK_MS);
+  return { failures: source.failures, lockedUntil: Math.max(source.lockedUntil, account.lockedUntil) };
+};
+
+const clearAllLoginLocks = (email: string): void => {
+  clearAttempts(attemptKey(email));
+  clearAttemptsByPrefix(sourcePrefix(email));
+};
 
 const lockMessage = (until: number): string => {
   const when = new Intl.DateTimeFormat("de-DE", {
@@ -256,6 +272,22 @@ export const initUsers = async (): Promise<void> => {
   }
 };
 
+const queues = new Map<string, Promise<unknown>>();
+
+const oneAtATime =
+  (keyOf: (req: Request, res: Response) => string, handler: (req: Request, res: Response) => Promise<void>) =>
+  (req: Request, res: Response): Promise<void> => {
+    const key = keyOf(req, res);
+    const result = (queues.get(key) ?? Promise.resolve()).then(() => handler(req, res));
+    const tail = result
+      .catch(() => {})
+      .then(() => {
+        if (queues.get(key) === tail) queues.delete(key);
+      });
+    queues.set(key, tail);
+    return result;
+  };
+
 const publicUser = (user: AuthUser) => ({ id: user.id, email: user.email, role: user.role });
 
 const GENERIC_LOGIN_ERROR = "E-Mail oder Passwort falsch.";
@@ -269,7 +301,7 @@ export const authRouter = (): Router => {
     res.json(result ? { authenticated: true, user: publicUser(result.user) } : { authenticated: false });
   });
 
-  router.post("/login", async (req, res) => {
+  router.post("/login", oneAtATime((req) => attemptKey(normalizeEmail(req.body?.email) ?? ""), async (req, res) => {
     const ip = req.ip ?? "unknown";
     if (!loginByIp.allow(ip)) {
       res.status(429).json({ error: "Zu viele Anfragen. Bitte später erneut versuchen." });
@@ -281,7 +313,7 @@ export const authRouter = (): Router => {
       res.status(400).json({ error: "Bitte E-Mail-Adresse und Passwort angeben." });
       return;
     }
-    const locked = lockedUntil(attemptKey(email));
+    const locked = loginLock(email, ip);
     if (locked) {
       res.status(423).json({ error: lockMessage(locked), lockedUntil: locked });
       return;
@@ -289,7 +321,7 @@ export const authRouter = (): Router => {
     const user = findUserByEmail(email);
     const valid = password.length <= 128 && (await verifyPassword(password, user?.password_hash ?? DUMMY_HASH));
     if (!user || !user.password_hash || !valid) {
-      const result = recordFailure(attemptKey(email), config.maxLoginFailures, FAILURE_WINDOW_MS, LOCK_MS);
+      const result = recordLoginFailure(email, ip);
       console.warn(`[auth] fehlgeschlagene Passwort-Prüfung von ${ip}`);
       if (result.lockedUntil) {
         res.status(423).json({ error: lockMessage(result.lockedUntil), lockedUntil: result.lockedUntil });
@@ -312,7 +344,7 @@ export const authRouter = (): Router => {
       console.error("[auth] Code-Mail konnte nicht gesendet werden:", error instanceof Error ? error.message : error);
     });
     res.json({ step: "code", challenge, ttlMinutes: config.codeTtlMinutes });
-  });
+  }));
 
   router.post("/verify", (req, res) => {
     const ip = req.ip ?? "unknown";
@@ -330,7 +362,7 @@ export const authRouter = (): Router => {
       invalid();
       return;
     }
-    const locked = lockedUntil(attemptKey(email));
+    const locked = loginLock(email, ip);
     if (locked) {
       res.status(423).json({ error: lockMessage(locked), lockedUntil: locked });
       return;
@@ -338,13 +370,13 @@ export const authRouter = (): Router => {
     const row = getCode(email);
     const user = findUserByEmail(email);
     const usable = Boolean(row && user && row.expires_at > Date.now() && row.attempts < MAX_ATTEMPTS);
-    if (row) bumpCodeAttempts(email);
     const codeMatches = safeEqual(codeHash(email, code), row?.code_hash ?? dummyHash);
     const challengeMatches = safeEqual(sha256(challenge), row?.challenge_hash ?? sha256("none"));
+    if (row && challengeMatches) bumpCodeAttempts(email);
     if (!usable || !codeMatches || !challengeMatches || !user) {
       console.warn(`[auth] fehlgeschlagene Code-Prüfung von ${ip}`);
-      if (row) {
-        const result = recordFailure(attemptKey(email), config.maxLoginFailures, FAILURE_WINDOW_MS, LOCK_MS);
+      if (row && challengeMatches) {
+        const result = recordLoginFailure(email, ip);
         if (result.lockedUntil) {
           deleteCode(email);
           res.status(423).json({ error: lockMessage(result.lockedUntil), lockedUntil: result.lockedUntil });
@@ -357,6 +389,7 @@ export const authRouter = (): Router => {
       return;
     }
     clearAttempts(attemptKey(email));
+    clearAttempts(sourcePrefix(email) + ip);
     deleteCode(email);
     markLogin(user.id);
     const token = newToken();
@@ -411,16 +444,16 @@ export const authRouter = (): Router => {
       res.status(400).json({ error: problem });
       return;
     }
-    setPasswordHash(user.id, await hashPassword(password));
     deleteReset(user.id);
+    setPasswordHash(user.id, await hashPassword(password));
     deleteCode(user.email);
     deleteUserSessions(user.id);
-    clearAttempts(attemptKey(user.email));
+    clearAllLoginLocks(user.email);
     console.log(`[auth] Passwort von ${user.email} wurde gesetzt`);
     res.json({ ok: true });
   });
 
-  router.post("/password", requireAuth, async (req, res) => {
+  router.post("/password", requireAuth, oneAtATime((_req, res) => `change:${currentUser(res).id}`, async (req, res) => {
     const me = currentUser(res);
     const key = `change:${me.id}`;
     const blockedUntil = lockedUntil(key);
@@ -451,7 +484,7 @@ export const authRouter = (): Router => {
     deleteSessionsExcept(user.id, res.locals.sessionId as string);
     console.log(`[auth] ${user.email} hat das Passwort geändert`);
     res.json({ ok: true });
-  });
+  }));
 
   router.post("/logout", (req, res) => {
     const result = authenticate(req);
@@ -473,7 +506,7 @@ export const adminRouter = (): Router => {
   const router = express.Router();
 
   const view = (user: { id: number; email: string; role: string; created_at: number; last_login: number | null; password_hash: string | null }) => ({
-    locked_until: lockedUntil(attemptKey(user.email)) || null,
+    locked_until: Math.max(lockedUntil(attemptKey(user.email)), lockedUntilByPrefix(sourcePrefix(user.email))) || null,
     id: user.id,
     email: user.email,
     role: user.role,
@@ -516,7 +549,7 @@ export const adminRouter = (): Router => {
     resetPassword(target.id);
     deleteUserSessions(target.id);
     deleteCode(target.email);
-    clearAttempts(attemptKey(target.email));
+    clearAllLoginLocks(target.email);
     clearAttempts(`change:${target.id}`);
     const link = issueResetMail(target.id, target.email, true);
     console.log(`[admin] ${currentUser(res).email} hat das Passwort von ${target.email} zurückgesetzt`);
@@ -529,7 +562,7 @@ export const adminRouter = (): Router => {
       res.status(404).json({ error: "Benutzer nicht gefunden." });
       return;
     }
-    clearAttempts(attemptKey(target.email));
+    clearAllLoginLocks(target.email);
     clearAttempts(`change:${target.id}`);
     console.log(`[admin] ${currentUser(res).email} hat die Sperre von ${target.email} aufgehoben`);
     res.json({ ok: true });
