@@ -141,7 +141,7 @@ p {
 .app {
   display: grid;
   grid-template-columns: 296px minmax(0, 1fr);
-  height: 100dvh;
+  height: var(--app-height, 100dvh);
   overflow: hidden;
 }
 
@@ -1249,11 +1249,11 @@ p {
   }
 
   .main {
-    height: 100dvh;
+    height: var(--app-height, 100dvh);
   }
 
   .topbar {
-    padding: 8px 10px;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
   }
 
   .chat-column {
@@ -1611,4 +1611,62 @@ p {
   z-index: 60;
   overflow: auto;
   background: var(--bg);
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+@media (max-width: 420px) {
+  .topbar-logo {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input,
+  textarea,
+  select,
+  .login input {
+    font-size: 16px;
+  }
+
+  .icon-button,
+  .send {
+    width: 44px;
+    height: 44px;
+  }
+
+  .icon-button.small {
+    width: 40px;
+    height: 40px;
+  }
+
+  .text-button,
+  .new-chat,
+  .primary,
+  .secondary,
+  .chat-link {
+    min-height: 44px;
+  }
+
+  .composer textarea {
+    padding: 10px 0;
+  }
+
+  .login {
+    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (hover: none) {
+  .chat-item:not(.active):not(:focus-within) .chat-actions {
+    display: none;
+  }
 }

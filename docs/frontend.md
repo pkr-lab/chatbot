@@ -12,6 +12,7 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 | `hooks/useChatApp.ts` | Gesamte Logik: Chats, Nachrichten, Streaming, Abbruch, Wiederholen, Suche, Kontext |
 | `hooks/useTheme.ts` | Hell, Dunkel oder System, gespeichert im `localStorage` |
 | `components/Sidebar.tsx` | Logo, Chatliste mit Gruppen, Suche, Umbenennen, Anheften, Löschen |
+| `hooks/useViewportHeight.ts` | Passt die Höhe auf Touch-Geräten an die eingeblendete Tastatur an |
 | `hooks/usePc.ts` | PC-Status abfragen, einschalten, Tippen melden |
 | `components/PriorityNotice.tsx` | Wöchentlicher Hinweis, dass andere Aufgaben Vorrang haben |
 | `components/PcGate.tsx` | Bildschirm mit „PC einschalten“, solange der PC nicht bereit ist |
@@ -39,6 +40,13 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 ## Barrierefreiheit
 
 Beschriftete Schaltflächen, sichtbarer Fokus, `role="dialog"` mit Fokusfalle und Escape im Einstellungsdialog, `role="alert"` bei Fehlern, reduzierte Animationen bei `prefers-reduced-motion`, ausreichende Kontraste in beiden Themes.
+
+## Handy
+
+- Auf Touch-Geräten sind Knöpfe mindestens 40 px groß und Eingabefelder 16 px (kein Auto-Zoom auf dem iPhone).
+- Ränder berücksichtigen Notch und Home-Leiste.
+- `public/manifest.webmanifest`: Plaudi lässt sich zum Home-Bildschirm hinzufügen und startet dann ohne Browserleiste.
+- In der Seitenleiste zeigt nur der geöffnete Chat die Knöpfe zum Umbenennen, Anheften und Löschen.
 
 ## Logo
 
