@@ -24,7 +24,7 @@ import { buildHistory, getCustomInstructions } from "./prompt.js";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 120;
 const MAX_INSTRUCTIONS = 4000;
-const NOTICE_KEY = "priorityNoticeSeenAt";
+const NOTICE_KEY = "priorityNoticeSeenAt2";
 const NOTICE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const noticeDue = (userId: number): boolean => Date.now() - Number(getUserSetting(userId, NOTICE_KEY) ?? 0) >= NOTICE_INTERVAL_MS;
