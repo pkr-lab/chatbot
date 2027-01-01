@@ -16,7 +16,7 @@ const sink = http.createServer((req, res) => {
 });
 await new Promise((resolve) => sink.listen(3411, "127.0.0.1", resolve));
 const server = spawn("node", ["dist/index.js"], {
-  env: { ...process.env, PORT: "3410", DATA_DIR: dataDir, PUBLIC_DIR: "/nonexistent", ADMIN_EMAIL: "a@example.com", MAIL_TRANSPORT: "webhook", MAIL_WEBHOOK_URL: "http://127.0.0.1:3411/m", API_KEY: "x", SESSION_IDLE_HOURS: "0.0012", ADMIN_PASSWORD: "Sehr-Sicheres-Passwort-1", PUBLIC_URL: "http://127.0.0.1:3410" },
+  env: { ...process.env, PORT: "3410", DATA_DIR: dataDir, PUBLIC_DIR: "/nonexistent", ADMIN_EMAIL: "a@example.com", MAIL_TRANSPORT: "webhook", MAIL_WEBHOOK_URL: "http://127.0.0.1:3411/m", OLLAMA_URL: "http://127.0.0.1:9", SESSION_IDLE_HOURS: "0.0012", ADMIN_PASSWORD: "Sehr-Sicheres-Passwort-1", PUBLIC_URL: "http://127.0.0.1:3410" },
   stdio: "ignore",
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,7 +39,10 @@ try {
   const login = await call("POST", "/api/auth/verify", { email: "a@example.com", code, challenge });
   const early = await call("GET", "/api/chats");
   console.log(`Anmeldung ${login}, direkt danach ${early} (erwartet 200 200)`);
-  await sleep(5000);
+  for (let i = 0; i < 5; i += 1) {
+    await sleep(1000);
+    await call("GET", "/api/pc/status");
+  }
   const late = await call("GET", "/api/chats");
   console.log(`Nach Ablauf der Inaktivitätszeit: ${late} (erwartet 401)`);
   failed = !(login === 200 && early === 200 && late === 401);

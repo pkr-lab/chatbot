@@ -8,7 +8,7 @@ Node.js 22 oder neuer. Docker ist nur für das Image nötig.
 
 ```bash
 npm run install:all
-API_KEY=sk-ant-... npm run dev:backend
+OLLAMA_URL=http://127.0.0.1:11434 npm run dev:backend
 npm run dev:frontend
 ```
 
@@ -23,9 +23,9 @@ npm run build
 
 Nach dem Build kann das Backend mit `PUBLIC_DIR=../frontend/dist node backend/dist/index.js` das Frontend selbst ausliefern.
 
-## Test ohne echten Schlüssel
+## Tests
 
-`API_BASE_URL` leitet das SDK auf einen beliebigen Server um. Für Tests eignet sich ein kleiner Mock, der das SSE-Format der Messages-API nachbildet (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`) und für bestimmte Schlüssel `429` mit `retry-after` liefert. Damit lassen sich Streaming, Gedächtnis, Abbruch, Ablehnung, Kontowechsel und Rate-Limit-Header prüfen, ohne Kosten zu verursachen.
+`node tests/security.mjs`, `node tests/session-expiry.mjs` und `node tests/ollama.mjs` im Ordner `backend` nach dem Build. Sie stellen Ollama, Wake-Dienst und Mail selbst nach.
 
 ## Konventionen
 

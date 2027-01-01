@@ -1,4 +1,4 @@
-import type { ClaudeLoginStatus, AccountUsage, AuthUser, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Message, Settings } from "./types";
+import type { AuthUser, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Message, PcStatus, Settings } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -39,7 +39,10 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
 const json = (body: unknown): { method: string; body: string } => ({ method: "POST", body: JSON.stringify(body) });
 
 export const api = {
-  usage: () => request<AccountUsage[]>("/usage"),
+  confirmPriorityNotice: () => request<void>("/notice/priority", { method: "POST" }),
+  pcStatus: () => request<PcStatus>("/pc/status"),
+  pcWake: () => request<PcStatus>("/pc/wake", { method: "POST" }),
+  pcTyping: () => request<void>("/pc/typing", { method: "POST" }),
   context: (id: string) => request<ChatContext>(`/chats/${id}/context`),
   me: () => request<{ authenticated: boolean }>("/auth/me"),
   login: (email: string, password: string) =>
@@ -54,9 +57,6 @@ export const api = {
   inviteUser: (id: number) => request<{ ok: true }>(`/admin/users/${id}/invite`, { method: "POST" }),
   logout: () => request<{ ok: true }>("/auth/logout", { method: "POST" }),
   logoutAll: () => request<{ ok: true }>("/auth/logout-all", { method: "POST" }),
-  claudeLogin: () => request<ClaudeLoginStatus>("/admin/claude"),
-  connectClaude: (token: string) => request<ClaudeLoginStatus>("/admin/claude", { method: "PUT", body: JSON.stringify({ token }) }),
-  disconnectClaude: () => request<ClaudeLoginStatus>("/admin/claude", { method: "DELETE" }),
   users: () => request<ManagedUser[]>("/admin/users"),
   addUser: (email: string, role: "admin" | "user") => request<ManagedUser>("/admin/users", json({ email, role })),
   setRole: (id: number, role: "admin" | "user") =>
@@ -94,13 +94,11 @@ export const loadBootstrap = (): Promise<Bootstrap> => {
 };
 
 export interface StreamHandlers {
-  onSwitch?: (payload: { from: string; to: string }) => void;
   onUser?: (message: Message) => void;
   onDelta?: (text: string) => void;
   onThinking?: (text: string) => void;
-  onDone?: (payload: { message: Message; chat: Chat; fallbackUsed: boolean }) => void;
+  onDone?: (payload: { message: Message; chat: Chat }) => void;
   onStopped?: (payload: { message: Message | null; chat: Chat | null }) => void;
-  onTitle?: (payload: { id: string; title: string }) => void;
   onError?: (message: string) => void;
 }
 
@@ -116,7 +114,7 @@ const dispatch = (event: string, data: unknown, handlers: StreamHandlers): boole
       handlers.onThinking?.((data as { text: string }).text);
       return false;
     case "done":
-      handlers.onDone?.(data as { message: Message; chat: Chat; fallbackUsed: boolean });
+      handlers.onDone?.(data as { message: Message; chat: Chat });
       return true;
     case "stopped":
       handlers.onStopped?.(data as { message: Message | null; chat: Chat | null });
@@ -124,12 +122,6 @@ const dispatch = (event: string, data: unknown, handlers: StreamHandlers): boole
     case "error":
       handlers.onError?.((data as { message: string }).message);
       return true;
-    case "switch":
-      handlers.onSwitch?.(data as { from: string; to: string });
-      return false;
-    case "title":
-      handlers.onTitle?.(data as { id: string; title: string });
-      return false;
     default:
       return false;
   }

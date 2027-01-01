@@ -25,9 +25,8 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 
 1. **HTTPS über einen Reverse Proxy** (Caddy, nginx, Traefik), `COOKIE_SECURE=true`, `TRUST_PROXY=1`. Der Port 3000 gehört nicht ins Internet.
 2. **Mail-Zustellung absichern**: Wer das Postfach einer freigeschalteten Adresse übernimmt, kann sich anmelden. Für Administratoren Postfächer mit eigener 2FA verwenden. SPF, DKIM und DMARC der Absenderdomain einrichten.
-3. **Ausgabenlimit** in der Konsole des KI-Anbieters setzen. Ein gekaperter Zugang verursacht sonst Kosten.
-4. **`.env` und Volume schützen**: Schlüssel und Datenbank liegen im Klartext auf dem Host (Dateirechte, Festplattenverschlüsselung, Backups verschlüsseln).
-5. **Updates** regelmäßig einspielen (`docker compose up -d --build`, Basis-Image aktualisieren).
+3. **`.env` und Volume schützen**: Schlüssel und Datenbank liegen im Klartext auf dem Host (Dateirechte, Festplattenverschlüsselung, Backups verschlüsseln).
+4. **Updates** regelmäßig einspielen (`docker compose up -d --build`, Basis-Image aktualisieren).
 
 ## Bekannte Grenzen
 
@@ -35,7 +34,7 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 - **Sperrung durch Dritte.** Wer eine E-Mail-Adresse kennt, kann das Konto nur mit 20 Fehleingaben von mindestens sieben IP-Adressen für 24 Stunden sperren. Der Zugriff selbst wird dadurch nicht möglich. Administratoren und der Reset per Mail heben die Sperre auf.
 - **Begrenzungen im Arbeitsspeicher.** Sie gelten je Container und werden bei einem Neustart zurückgesetzt. Mehrere Container hinter einem Load Balancer würden sie nicht teilen.
 - **Keine Protokollierung ins Audit-System.** Anmeldungen und Admin-Aktionen stehen im Container-Log, ohne Codes.
-- **Daten an Dritte.** Chatinhalte gehen zur Beantwortung an die KI-API.
+- **Daten an Dritte.** Chatinhalte gehen nur an den eigenen Ollama-Rechner.
 - **Keine Passwort-Wiederherstellung nötig, aber ein Notzugang fehlt.** Ist der Mailversand ausgefallen, ist die Anmeldung nicht möglich. Dann `MAIL_TRANSPORT=console` kurzzeitig setzen und den Code aus dem Log lesen.
 
 ## Umgesetzte Maßnahmen im Überblick

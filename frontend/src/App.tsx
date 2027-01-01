@@ -4,10 +4,13 @@ import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { Icon } from "./components/Icon";
 import { Login } from "./components/Login";
+import { PcGate } from "./components/PcGate";
+import { PriorityNotice } from "./components/PriorityNotice";
 import { ResetPassword } from "./components/ResetPassword";
 import { Logo } from "./components/Logo";
 import { Sidebar } from "./components/Sidebar";
 import { useChatApp } from "./hooks/useChatApp";
+import { usePc } from "./hooks/usePc";
 import { useTheme } from "./hooks/useTheme";
 import type { Bootstrap } from "./types";
 
@@ -22,6 +25,14 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
   const app = useChatApp(initial, onLoggedOut);
   const user = initial.user;
   const theme = useTheme();
+  const pc = usePc();
+  const pcReady = pc.status?.state === "ready";
+  const [notice, setNotice] = useState(initial.priorityNotice);
+
+  const confirmNotice = useCallback(() => {
+    setNotice(false);
+    api.confirmPriorityNotice().catch(() => undefined);
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -49,95 +60,85 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
   const title = app.activeChat?.title ?? "Neuer Chat";
 
   return (
-    <div className="app">
-      <Sidebar
-        chats={app.visibleChats}
-        searching={app.searching}
-        query={app.query}
-        onQuery={app.setQuery}
-        activeId={app.activeId}
-        generatingId={app.streamingChatId}
-        open={sidebarOpen}
-        usage={app.usage}
-        userEmail={user.email}
-        themeMode={theme.mode}
-        onCycleTheme={theme.cycle}
-        onSelect={select}
-        onRename={(id, value) => void app.rename(id, value)}
-        onPin={(id, pinned) => void app.pin(id, pinned)}
-        onDelete={(id) => void app.remove(id)}
-        onOpenSettings={() => {
-          setSidebarOpen(false);
-          setSettingsOpen(true);
-        }}
-        onLogout={logout}
-        onClose={() => setSidebarOpen(false)}
-      />
+    <>
+      {notice ? (
+        <PriorityNotice onConfirm={confirmNotice} />
+      ) : pcReady ? null : (
+        <PcGate status={pc.status} onWake={pc.wake} onLogout={logout} />
+      )}
+      <div className="app" inert={notice || !pcReady}>
+        <Sidebar
+          chats={app.visibleChats}
+          searching={app.searching}
+          query={app.query}
+          onQuery={app.setQuery}
+          activeId={app.activeId}
+          generatingId={app.streamingChatId}
+          open={sidebarOpen}
+          userEmail={user.email}
+          themeMode={theme.mode}
+          onCycleTheme={theme.cycle}
+          onSelect={select}
+          onRename={(id, value) => void app.rename(id, value)}
+          onPin={(id, pinned) => void app.pin(id, pinned)}
+          onDelete={(id) => void app.remove(id)}
+          onOpenSettings={() => {
+            setSidebarOpen(false);
+            setSettingsOpen(true);
+          }}
+          onLogout={logout}
+          onClose={() => setSidebarOpen(false)}
+        />
 
-      <main className="main">
-        <header className="topbar">
-          <button type="button" className="icon-button menu" onClick={() => setSidebarOpen(true)} aria-label="Seitenleiste öffnen">
-            <Icon name="menu" size={20} />
-          </button>
-          <span className="topbar-logo">
-            <Logo height={24} />
-          </span>
-          <h1 className="topbar-title">{title}</h1>
-          <button type="button" className="icon-button menu" onClick={() => select(null)} aria-label="Neuer Chat">
-            <Icon name="plus" size={20} />
-          </button>
-        </header>
-
-        {!config.apiConfigured ? (
-          <div className="banner error top" role="alert">
-            <p>
-              {config.backend === "subscription"
-                ? "Claude ist noch nicht verbunden. Ein Administrator trägt das Token unter Einstellungen ein."
-                : "Auf dem Server ist kein API_KEY gesetzt. Plaudi kann so nicht antworten."}
-            </p>
-          </div>
-        ) : null}
-
-        {app.notice ? (
-          <div className="banner notice" role="status">
-            <p>{app.notice}</p>
-            <button type="button" className="text-button" onClick={app.dismissNotice}>
-              OK
+        <main className="main">
+          <header className="topbar">
+            <button type="button" className="icon-button menu" onClick={() => setSidebarOpen(true)} aria-label="Seitenleiste öffnen">
+              <Icon name="menu" size={20} />
             </button>
-          </div>
-        ) : null}
+            <span className="topbar-logo">
+              <Logo height={24} />
+            </span>
+            <h1 className="topbar-title">{title}</h1>
+            <button type="button" className="icon-button menu" onClick={() => select(null)} aria-label="Neuer Chat">
+              <Icon name="plus" size={20} />
+            </button>
+          </header>
 
-        <ChatView
-          key={app.activeId ?? "new"}
-          messages={app.messages}
-          stream={visibleStream}
-          error={visibleError}
-          loading={app.loading}
-          remoteBusy={app.remoteBusy}
-          showThinking={config.showThinking}
+          <ChatView
+            key={app.activeId ?? "new"}
+            messages={app.messages}
+            stream={visibleStream}
+            error={visibleError}
+            loading={app.loading}
+            remoteBusy={app.remoteBusy}
+            showThinking={config.showThinking}
             onRegenerate={() => void app.regenerate()}
-          onDismissError={app.dismissError}
-          onSuggestion={setDraft}
-        />
+            onDismissError={app.dismissError}
+            onSuggestion={setDraft}
+          />
 
-        <Composer
-          value={draft}
-          onChange={setDraft}
-          onSend={app.send}
-          onStop={() => void app.stop()}
-          generating={generating}
-          maxChars={config.maxMessageChars}
-          focusKey={app.activeId ?? "new"}
-          context={app.context}
-        />
-      </main>
+          <Composer
+            value={draft}
+            onChange={(value) => {
+              setDraft(value);
+              pc.typing();
+            }}
+            onSend={app.send}
+            onStop={() => void app.stop()}
+            generating={generating}
+            maxChars={config.maxMessageChars}
+            focusKey={app.activeId ?? "new"}
+            context={app.context}
+          />
+        </main>
 
-      {settingsOpen ? (
-        <Suspense fallback={null}>
-          <SettingsDialog user={user} settings={settings} config={config} onSave={app.setSettings} onClose={() => setSettingsOpen(false)} />
-        </Suspense>
-      ) : null}
-    </div>
+        {settingsOpen ? (
+          <Suspense fallback={null}>
+            <SettingsDialog user={user} settings={settings} onSave={app.setSettings} onClose={() => setSettingsOpen(false)} />
+          </Suspense>
+        ) : null}
+      </div>
+    </>
   );
 };
 

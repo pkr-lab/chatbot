@@ -7,9 +7,12 @@ Alle Pfade liegen unter `/api`. Anfragen und Antworten sind JSON, Fehler haben d
 | Methode | Pfad | Beschreibung |
 | --- | --- | --- |
 | GET | `/api/health` | `{ ok, authRequired, apiConfigured, chats, messages }`, ohne Anmeldung, auch für den Docker-Healthcheck |
-| GET | `/api/bootstrap` | Alles für den Seitenstart in einer Anfrage: `{ authRequired, config, settings, chats, usage, detail }`. Mit `?chat=<id>` enthält `detail` zusätzlich Nachrichten, `busy` und `context` |
-| GET | `/api/usage` | Konten mit `{ name, active, status, until, limits }`, ohne Schlüssel |
-| GET | `/api/config` | `{ showThinking, maxMessageChars, apiConfigured, accountCount }` |
+| GET | `/api/bootstrap` | Alles für den Seitenstart in einer Anfrage: `{ user, config, settings, chats, detail }`. Mit `?chat=<id>` enthält `detail` zusätzlich Nachrichten, `busy` und `context` |
+| GET | `/api/config` | `{ showThinking, maxMessageChars }` |
+| GET | `/api/pc/status` | `{ state: "off" \| "starting" \| "ready", error }` |
+| POST | `/api/pc/wake` | Rechner einschalten, `202` |
+| POST | `/api/notice/priority` | Vorrang-Hinweis bestätigen, `204`. `/api/bootstrap` meldet `priorityNotice: true`, wenn er nie oder vor mindestens 7 Tagen bestätigt wurde |
+| POST | `/api/pc/typing` | Modell geladen halten, `204` |
 | GET | `/api/settings` | `{ customInstructions }` |
 | PUT | `/api/settings` | Teilweise aktualisieren, Felder wie oben. Anweisungen höchstens 4000 Zeichen |
 
@@ -76,13 +79,11 @@ Die Antwort hat den Typ `text/event-stream`. Jedes Ereignis besteht aus `event:`
 | `user` | Nachrichtenobjekt | Die gespeicherte Nutzernachricht, nur bei `/messages` |
 | `thinking` | `{ text }` | Teil der Zusammenfassung des Denkprozesses |
 | `delta` | `{ text }` | Teil der Antwort |
-| `done` | `{ message, chat, fallbackUsed, account }` | Antwort gespeichert, Ende des Laufs |
+| `done` | `{ message, chat }` | Antwort gespeichert, Ende des Laufs |
 | `stopped` | `{ message, chat }` | Nach `stop`. `message` ist `null`, wenn noch kein Text vorlag |
-| `switch` | `{ from, to }` | Konto wegen Limit gewechselt |
-| `title` | `{ id, title }` | Neuer Titel nach dem ersten Austausch, kommt nach `done` |
-| `error` | `{ message }` | Fehler oder Ablehnung, es wird keine Antwort gespeichert |
+| `error` | `{ message }` | Fehler, es wird keine Antwort gespeichert |
 
-`done`, `stopped` und `error` beenden den Lauf aus Sicht des Chats. Danach darf sofort die nächste Nachricht gesendet werden, auch wenn `title` noch aussteht.
+`done`, `stopped` und `error` beenden den Lauf aus Sicht des Chats. Danach darf sofort die nächste Nachricht gesendet werden.
 
 Beispiel:
 
@@ -94,10 +95,7 @@ event: delta
 data: {"text":"Hallo! "}
 
 event: done
-data: {"message":{...},"chat":{...},"fallbackUsed":false}
-
-event: title
-data: {"id":"...","title":"Begrüßung"}
+data: {"message":{...},"chat":{...}}
 ```
 
 ## Nachrichtenobjekt

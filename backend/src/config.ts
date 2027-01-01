@@ -27,14 +27,6 @@ const readBool = (key: string, fallback: boolean): boolean => {
   return ["1", "true", "yes", "ja", "on"].includes(raw);
 };
 
-const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
-export type Effort = (typeof efforts)[number];
-
-const readEffort = (): Effort => {
-  const raw = read("AI_EFFORT")?.toLowerCase();
-  return (efforts as readonly string[]).includes(raw ?? "") ? (raw as Effort) : "medium";
-};
-
 const readTimezone = (): string => {
   const candidate = read("TZ") ?? "Europe/Berlin";
   try {
@@ -53,54 +45,17 @@ const readTrustProxy = (): number | false => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : false;
 };
 
-export interface AccountConfig {
-  name: string;
-  apiKey?: string;
-}
-
-const readAccounts = (): AccountConfig[] => {
-  const raw = [read("API_KEYS"), read("API_KEY")].filter(Boolean).join(",");
-  const accounts: AccountConfig[] = [];
-  for (const part of raw.split(/[,\n]/)) {
-    const item = part.trim();
-    if (!item) continue;
-    const eq = item.indexOf("=");
-    const hasLabel = eq > 0 && !item.startsWith("sk-");
-    const apiKey = hasLabel ? item.slice(eq + 1).trim() : item;
-    if (accounts.some((entry) => entry.apiKey === apiKey)) continue;
-    accounts.push({ name: hasLabel ? item.slice(0, eq).trim() : `Konto ${accounts.length + 1}`, apiKey });
-  }
-  return accounts;
-};
-
-const requestedBackend = read("AI_BACKEND")?.toLowerCase();
-const backend: "api" | "subscription" | "ollama" =
-  requestedBackend === "api" || requestedBackend === "subscription" || requestedBackend === "ollama"
-    ? requestedBackend
-    : readAccounts().length > 0
-      ? "api"
-      : "subscription";
-
 const ollamaNumCtx = readInt("OLLAMA_NUM_CTX", 16384);
-
-const model = read("AI_MODEL") ?? "claude-opus-5-5";
-const fallbackModels = ["claude-opus-5-5", "claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"];
-const fallbackSetting = read("ENABLE_FALLBACK")?.toLowerCase() ?? "auto";
 
 export const config = {
   port: readInt("PORT", 3000),
   dataDir: path.resolve(read("DATA_DIR") ?? "./data"),
   publicDir: path.resolve(read("PUBLIC_DIR") ?? "./public"),
-  backend,
-  claudeToken: read("CLAUDE_CODE_OAUTH_TOKEN"),
-  accounts: readAccounts(),
-  apiBaseUrl: read("API_BASE_URL"),
-  hasCredentials: backend === "subscription" || backend === "ollama" || readAccounts().length > 0,
   ollama: {
     url: (read("OLLAMA_URL") ?? "http://127.0.0.1:11434").replace(/\/+$/, ""),
     model: read("OLLAMA_MODEL") ?? "gemma3:27b-it-q8_0",
     numCtx: ollamaNumCtx,
-    keepAlive: read("OLLAMA_KEEP_ALIVE") ?? "30m",
+    keepAlive: read("OLLAMA_KEEP_ALIVE") ?? "4m",
     temperature: readFloat("OLLAMA_TEMPERATURE", 0.6),
     wakeUrl: read("OLLAMA_WAKE_URL"),
     wakeToken: read("OLLAMA_WAKE_TOKEN"),
@@ -110,18 +65,7 @@ export const config = {
     loadTimeoutMs: readInt("OLLAMA_LOAD_TIMEOUT_SECONDS", 900) * 1000,
     firstTokenTimeoutMs: readInt("OLLAMA_FIRST_TOKEN_TIMEOUT_SECONDS", 900) * 1000,
   },
-  model,
-  effort: readEffort(),
-  maxTokens: readInt("MAX_TOKENS", 64000),
-  titleModel: read("TITLE_MODEL") ?? "claude-haiku-5-5",
-  enableFallback:
-    fallbackSetting === "auto"
-      ? fallbackModels.some((prefix) => model.startsWith(prefix))
-      : ["1", "true", "yes", "on"].includes(fallbackSetting),
-  maxContextChars: readInt(
-    "MAX_CONTEXT_CHARS",
-    backend === "ollama" ? Math.max(4000, Math.floor((ollamaNumCtx - 4096) * 2.8)) : 400000,
-  ),
+  maxContextChars: readInt("MAX_CONTEXT_CHARS", Math.max(4000, Math.floor((ollamaNumCtx - 4096) * 2.8))),
   showThinking: readBool("SHOW_THINKING", true),
   adminEmail: read("ADMIN_EMAIL")?.toLowerCase(),
   adminPassword: read("ADMIN_PASSWORD"),

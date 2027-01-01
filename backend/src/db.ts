@@ -197,7 +197,6 @@ const stmts = {
   ),
   lastMessage: db.prepare<[string], MessageRow>("SELECT * FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT 1"),
   getMessage: db.prepare<[number], MessageRow>("SELECT * FROM messages WHERE id = ?"),
-  countChatMessages: db.prepare<[string], { count: number }>("SELECT COUNT(*) AS count FROM messages WHERE chat_id = ?"),
   insertMessage: db.prepare(
     `INSERT INTO messages (chat_id, role, content, thinking, stop_reason, model, input_tokens, output_tokens, created_at)
      VALUES (@chat_id, @role, @content, @thinking, @stop_reason, @model, @input_tokens, @output_tokens, @created_at)`,
@@ -220,9 +219,6 @@ const stmts = {
      ORDER BY c.updated_at DESC LIMIT 50`,
   ),
   getSetting: db.prepare<[string], { value: string }>("SELECT value FROM settings WHERE key = ?"),
-  setSetting: db.prepare(
-    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ),
   messageCount: db.prepare<[number], { count: number }>(
     "SELECT COUNT(*) AS count FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = ?)",
   ),
@@ -319,7 +315,6 @@ export const listMessages = (chatId: string): MessageRow[] => stmts.listMessages
 
 export const messagesSince = (chatId: string, since: number): MessageRow[] => stmts.messagesSince.all(chatId, since);
 
-export const countChatMessages = (chatId: string): number => stmts.countChatMessages.get(chatId)?.count ?? 0;
 
 export const lastMessage = (chatId: string): MessageRow | undefined => stmts.lastMessage.get(chatId);
 
@@ -362,12 +357,6 @@ const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (char) =>
 export const searchChats = (userId: number, query: string): ChatRow[] => {
   const pattern = `%${escapeLike(query)}%`;
   return stmts.search.all(userId, pattern, pattern);
-};
-
-export const getSetting = (key: string): string | undefined => stmts.getSetting.get(key)?.value;
-
-export const setSetting = (key: string, value: string): void => {
-  stmts.setSetting.run(key, value);
 };
 
 export const counts = (userId: number): { chats: number; messages: number } => ({

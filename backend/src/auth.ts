@@ -180,7 +180,7 @@ const cookieOptions = {
 const sessionLifetime = (createdAt: number, now: number): number =>
   Math.min(now + config.sessionIdleHours * HOUR_MS, createdAt + config.sessionMaxHours * HOUR_MS);
 
-const authenticate = (req: Request): { user: AuthUser; sessionId: string } | null => {
+const authenticate = (req: Request, extend: boolean): { user: AuthUser; sessionId: string } | null => {
   const token = req.cookies?.[COOKIE_NAME];
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
   const id = sha256(token);
@@ -191,12 +191,12 @@ const authenticate = (req: Request): { user: AuthUser; sessionId: string } | nul
     deleteSession(id);
     return null;
   }
-  if (now - session.last_seen > TOUCH_INTERVAL_MS) touchSession(id, sessionLifetime(session.created_at, now));
+  if (extend && now - session.last_seen > TOUCH_INTERVAL_MS) touchSession(id, sessionLifetime(session.created_at, now));
   return { user: { id: session.user_id, email: session.email, role: session.role }, sessionId: id };
 };
 
 export const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
-  const result = authenticate(req);
+  const result = authenticate(req, !(req.method === "GET" && req.path === "/pc/status"));
   if (!result) {
     res.status(401).json({ error: "Nicht angemeldet." });
     return;
@@ -297,7 +297,7 @@ export const authRouter = (): Router => {
   const router = express.Router();
 
   router.get("/me", (req, res) => {
-    const result = authenticate(req);
+    const result = authenticate(req, true);
     res.json(result ? { authenticated: true, user: publicUser(result.user) } : { authenticated: false });
   });
 
@@ -487,7 +487,7 @@ export const authRouter = (): Router => {
   }));
 
   router.post("/logout", (req, res) => {
-    const result = authenticate(req);
+    const result = authenticate(req, true);
     if (result) deleteSession(result.sessionId);
     res.clearCookie(COOKIE_NAME, cookieOptions);
     res.json({ ok: true });

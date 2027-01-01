@@ -1,8 +1,24 @@
 import http from "node:http";
 import https from "node:https";
 import { config } from "./config.js";
-import type { AccountView } from "./accounts.js";
-import type { StreamInput, StreamResult } from "./llm.js";
+import type { HistoryMessage, SystemBlock } from "./prompt.js";
+
+export interface StreamInput {
+  system: SystemBlock[];
+  messages: HistoryMessage[];
+  signal: AbortSignal;
+  onText: (delta: string) => void;
+  onThinking: (delta: string) => void;
+}
+
+export interface StreamResult {
+  text: string;
+  thinking: string;
+  stopReason: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
 
 export type OllamaErrorKind = "unreachable" | "wake_failed" | "not_waking" | "model_missing" | "timeout" | "failed";
 
@@ -20,9 +36,6 @@ export class OllamaAbortedError extends Error {
     super("aborted");
   }
 }
-
-const NAME = `Ollama (${config.ollama.model})`;
-const state: { ok: boolean | null; checkedAt: number } = { ok: null, checkedAt: 0 };
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -139,15 +152,22 @@ const wake = async (signal: AbortSignal, status: (text: string) => void): Promis
   throw new OllamaError("not_waking", "Der Rechner ist nach dem Wecken nicht rechtzeitig bereit. Bitte gleich noch einmal versuchen.");
 };
 
+const untilAborted = (work: Promise<void>, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const onAbort = (): void => reject(new OllamaAbortedError());
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+
 const ensureAwake = async (signal: AbortSignal, status: (text: string) => void): Promise<void> => {
   if (await probe(signal)) return;
   if (!waking) {
-    const run = wake(signal, status).finally(() => {
+    waking = wake(new AbortController().signal, status).finally(() => {
       waking = null;
     });
-    waking = run;
   }
-  await waking;
+  await untilAborted(waking, signal);
 };
 
 const modelLoaded = async (signal: AbortSignal): Promise<boolean> => {
@@ -162,9 +182,7 @@ const modelLoaded = async (signal: AbortSignal): Promise<boolean> => {
   }
 };
 
-const preload = async (signal: AbortSignal, status: (text: string) => void): Promise<void> => {
-  if (await modelLoaded(signal)) return;
-  status("Das Modell wird geladen, das kann einige Minuten dauern …\n");
+const loadModel = async (signal: AbortSignal): Promise<void> => {
   const res = await request({
     method: "POST",
     url: `${config.ollama.url}/api/chat`,
@@ -174,6 +192,12 @@ const preload = async (signal: AbortSignal, status: (text: string) => void): Pro
   });
   if (res.status === 404) throw missingModel();
   if (res.status >= 400) throw new OllamaError("failed", `Ollama konnte das Modell nicht laden (Status ${res.status}).`);
+};
+
+const preload = async (signal: AbortSignal, status: (text: string) => void): Promise<void> => {
+  if (await modelLoaded(signal)) return;
+  status("Das Modell wird geladen, das kann einige Minuten dauern …\n");
+  await loadModel(signal);
 };
 
 const missingModel = (): OllamaError =>
@@ -186,6 +210,7 @@ interface ChatChunk {
   prompt_eval_count?: number;
   eval_count?: number;
   error?: string;
+  queued?: boolean;
 }
 
 export const streamViaOllama = async (input: StreamInput): Promise<StreamResult> => {
@@ -198,13 +223,7 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
       await preload(input.signal, status);
     } catch (error) {
       if (error instanceof OllamaAbortedError) throw new OllamaAbortedError({ text, thinking });
-      if (error instanceof OllamaError) {
-        state.ok = false;
-        state.checkedAt = Date.now();
-        throw error;
-      }
-      state.ok = false;
-      state.checkedAt = Date.now();
+      if (error instanceof OllamaError) throw error;
       throw new OllamaError("unreachable", "Der Ollama-Rechner ist nicht erreichbar.");
     }
 
@@ -221,6 +240,10 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
       try {
         chunk = JSON.parse(line) as ChatChunk;
       } catch {
+        return;
+      }
+      if (chunk.queued) {
+        status("Plaudi wartet, bis der PC frei ist. Andere Aufgaben haben Vorrang …\n");
         return;
       }
       if (chunk.error) {
@@ -267,8 +290,6 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
     } catch (error) {
       if (error instanceof OllamaAbortedError) throw new OllamaAbortedError({ text, thinking });
       if (error instanceof OllamaError) throw error;
-      state.ok = false;
-      state.checkedAt = Date.now();
       throw new OllamaError("unreachable", "Die Verbindung zum Ollama-Rechner ist abgebrochen.");
     }
     if (buffer.trim()) handle(buffer);
@@ -276,20 +297,15 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
     if (res.status >= 400) throw new OllamaError("failed", `Ollama hat die Anfrage abgelehnt (Status ${res.status}).`);
     if (failure) throw new OllamaError("failed", `Ollama meldet einen Fehler: ${String(failure).slice(0, 200)}`);
 
-    state.ok = true;
-    state.checkedAt = Date.now();
     const finished = last as ChatChunk | null;
     const reason = finished?.done_reason === "length" ? "max_tokens" : "end_turn";
     return {
       text,
       thinking,
       stopReason: reason,
-      stopCategory: null,
       model: config.ollama.model,
       inputTokens: finished?.prompt_eval_count ?? 0,
       outputTokens: finished?.eval_count ?? 0,
-      fallbackUsed: false,
-      account: NAME,
     };
   } catch (error) {
     if (error instanceof OllamaAbortedError) throw new OllamaAbortedError({ text, thinking });
@@ -297,12 +313,55 @@ export const streamViaOllama = async (input: StreamInput): Promise<StreamResult>
   }
 };
 
-export const ollamaView = (): AccountView => ({
-  name: NAME,
-  active: true,
-  status: state.ok === false ? "invalid" : "ok",
-  until: null,
-  limits: null,
-});
+export interface PcStatus {
+  state: "off" | "starting" | "ready";
+  error: string | null;
+}
 
-export const ollamaConfigured = (): boolean => Boolean(config.ollama.url);
+let starting: Promise<void> | null = null;
+let startError: string | null = null;
+let refreshing: Promise<void> | null = null;
+
+const describeStartError = (error: unknown): string =>
+  error instanceof OllamaError ? error.message : "Der PC konnte nicht gestartet werden.";
+
+export const pcStatus = async (): Promise<PcStatus> => {
+  if (starting) return { state: "starting", error: null };
+  if (await probe(new AbortController().signal)) {
+    startError = null;
+    return { state: "ready", error: null };
+  }
+  return { state: "off", error: startError };
+};
+
+export const startPc = (): PcStatus => {
+  if (!starting) {
+    startError = null;
+    const signal = new AbortController().signal;
+    const quiet = (): void => undefined;
+    starting = ensureAwake(signal, quiet)
+      .then(() => preload(signal, quiet))
+      .catch((error: unknown) => {
+        startError = describeStartError(error);
+        console.error("[pc]", error instanceof Error ? error.message : error);
+      })
+      .finally(() => {
+        starting = null;
+      });
+  }
+  return { state: "starting", error: null };
+};
+
+export const keepPcAwake = async (): Promise<void> => {
+  if (starting) return;
+  if (!refreshing) {
+    const signal = new AbortController().signal;
+    refreshing = probe(signal)
+      .then((awake) => (awake ? loadModel(signal) : undefined))
+      .catch((error: unknown) => console.error("[pc]", error instanceof Error ? error.message : error))
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  await refreshing;
+};

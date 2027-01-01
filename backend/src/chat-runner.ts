@@ -1,16 +1,15 @@
 import type { Response } from "express";
 import { config } from "./config.js";
 import {
-  countChatMessages,
   deleteMessage,
   getChat,
   insertMessage,
   lastMessage,
-  renameChat,
   type ChatRow,
   type MessageRow,
 } from "./db.js";
-import { describeError, generateTitle, streamReply, StreamAbortedError } from "./llm.js";
+import { describeError } from "./llm.js";
+import { OllamaAbortedError, streamViaOllama } from "./ollama.js";
 import { buildHistory, buildSystem } from "./prompt.js";
 
 const HEARTBEAT_MS = 15000;
@@ -41,11 +40,6 @@ const emit = (res: Response, event: string, data: unknown): void => {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
 
-const refusalMessage = (category: string | null): string => {
-  const suffix = category ? ` (Kategorie: ${category})` : "";
-  return `Die Sicherheitsfilter des Modells haben diese Anfrage abgelehnt${suffix}. Formuliere sie anders oder versuche es erneut.`;
-};
-
 export interface RunOptions {
   chatId: string;
   userId: number;
@@ -74,16 +68,15 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
 
     let result;
     try {
-      result = await streamReply({
+      result = await streamViaOllama({
         system,
         messages: history,
         signal: controller.signal,
         onText: (delta) => emit(res, "delta", { text: delta }),
         onThinking: (delta) => emit(res, "thinking", { text: delta }),
-        onSwitch: (from, to) => emit(res, "switch", { from, to }),
       });
     } catch (error) {
-      if (error instanceof StreamAbortedError) {
+      if (error instanceof OllamaAbortedError) {
         const stored = error.partial.text.trim()
           ? insertMessage({
               chat_id: chatId,
@@ -91,7 +84,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
               content: error.partial.text,
               thinking: error.partial.thinking || null,
               stop_reason: "aborted",
-              model: config.backend === "ollama" ? config.ollama.model : config.model,
+              model: config.ollama.model,
             })
           : null;
         emit(res, "stopped", { message: stored, chat: getChat(chatId) });
@@ -103,16 +96,11 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
       return;
     }
 
-    if (result.stopReason === "refusal") {
-      emit(res, "error", { message: refusalMessage(result.stopCategory) });
-      return;
-    }
-
     if (!result.text.trim()) {
       emit(res, "error", {
         message:
           result.stopReason === "max_tokens"
-            ? "Das Token-Limit wurde erreicht, bevor eine Antwort entstanden ist. Erhöhe MAX_TOKENS oder senke AI_EFFORT."
+            ? "Das Token-Limit wurde erreicht, bevor eine Antwort entstanden ist. Erhöhe OLLAMA_NUM_CTX oder beginne einen neuen Chat."
             : "Das Modell hat keine Antwort geliefert. Bitte erneut versuchen.",
       });
       return;
@@ -130,15 +118,7 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
     });
 
     const chat = getChat(chatId) as ChatRow;
-    emit(res, "done", { message: stored, chat, fallbackUsed: result.fallbackUsed, account: result.account });
-    release();
-
-    if (countChatMessages(chatId) === 2) {
-      const lastUser = [...history].reverse().find((item) => item.role === "user");
-      const title = await generateTitle(lastUser?.content ?? "", result.text);
-      renameChat(chatId, title);
-      emit(res, "title", { id: chatId, title });
-    }
+    emit(res, "done", { message: stored, chat });
   } catch (error) {
     console.error("[chat-runner]", error);
     emit(res, "error", { message: "Unerwarteter Serverfehler." });
