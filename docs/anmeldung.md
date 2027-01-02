@@ -3,11 +3,34 @@
 ## Ablauf (zwei Faktoren)
 
 1. **Passwort:** E-Mail-Adresse und Passwort eingeben. Der Server prüft das Passwort gegen den gespeicherten Hash. Im Browser wird nichts entschieden.
-2. **Code:** Nur bei richtigem Passwort sendet der Server einen 6-stelligen Einmalcode per Mail (10 Minuten gültig). Der Code ist an den Anmeldeversuch gebunden (`challenge`), er lässt sich nur im selben Ablauf einlösen.
+2. **Code:** Auf einem gemerkten Gerät entfällt dieser Schritt. Sonst fragt der Server nach dem zweiten Faktor: Wer eine Authenticator-App eingerichtet hat, gibt deren Code ein, alle anderen bekommen einen 6-stelligen Einmalcode per Mail (10 Minuten gültig). Der Code ist an den Anmeldeversuch gebunden (`challenge`), er lässt sich nur im selben Ablauf einlösen.
 3. Mit richtigem Code legt der Server eine Sitzung in der Datenbank an und setzt ein Cookie mit einem zufälligen Token. In der Datenbank steht nur dessen SHA-256-Hash.
 4. Jede Anfrage wird serverseitig gegen diese Sitzung geprüft. Abmelden, Passwortwechsel oder Entfernen des Benutzers beenden Sitzungen sofort.
 
 Passwörter werden mit scrypt (N=32768, r=8, p=1, zufälliges Salz) gehasht und nie im Klartext gespeichert oder geloggt. Mindestlänge 10 Zeichen (`PASSWORD_MIN_LENGTH`), höchstens 128. Abgelehnt werden sehr häufige Passwörter, Wiederholungen und Passwörter, die den Teil der E-Mail-Adresse vor dem @ enthalten.
+
+## Gerät merken
+
+Beim Code kann man *Dieses Gerät merken* anhaken (vorausgewählt, auf geteilten Rechnern abwählen). Danach genügt auf diesem Browser das Passwort. Das Passwort entfällt nie.
+
+- Die Frist beträgt 30 Tage und verlängert sich mit jeder Anmeldung (`DEVICE_TRUST_DAYS`), nach spätestens 180 Tagen ist wieder ein Code nötig (`DEVICE_TRUST_MAX_DAYS`).
+- Technisch ein zweites Cookie (`HttpOnly`, `SameSite=Strict`, hinter HTTPS `__Host-`) mit Zufallstoken. In der Datenbank steht nur der Hash. Das Token wird bei jeder Anmeldung ausgetauscht.
+- Taucht ein bereits ausgetauschtes Token wieder auf, werden alle gemerkten Geräte und Sitzungen des Kontos beendet und der Benutzer bekommt eine Mail. Das kann auch passieren, wenn die Antwort einer Anmeldung unterwegs verloren ging.
+- Passt der Gerätetyp (Betriebssystem und Browser) nicht, ist ein Code nötig und das Merkmal wird gelöscht. Dasselbe gilt für Sitzungen: sie enden. Das trifft auch den Wechsel zur „Desktopseite“ auf dem Handy.
+- Vergessen werden alle Geräte durch *Alle Geräte vergessen*, *Auf allen Geräten abmelden*, Passwortwechsel, Passwort-Reset, Wechsel des zweiten Faktors und Entfernen des Benutzers. Normales Abmelden behält das Gerät.
+- Über jedes neu gemerkte Gerät geht eine Mail an den Benutzer.
+
+## Authenticator-App
+
+*Einstellungen → Konto → Zweiter Faktor*: Passwort bestätigen, QR-Code mit Google Authenticator, Bitwarden oder einer anderen TOTP-App scannen, ersten Code eingeben. Danach gibt es keine Codes per Mail mehr.
+
+- Standard TOTP (RFC 6238): SHA-1, 6 Ziffern, 30 Sekunden, ein Schritt Abweichung. Jeder Code gilt nur einmal. Die Uhr des Telefons muss stimmen.
+- Bei der Einrichtung gibt es 8 **Wiederherstellungscodes**, einmalig angezeigt, jeder einmal verwendbar, nur als HMAC gespeichert.
+- Nach 10 falschen App-Codes ist die Anmeldung mit der App 24 Stunden gesperrt. Ein Passwort-Reset hebt das nicht auf, ein Administrator über *Entsperren* schon.
+- Passwort-Reset per Mail schaltet die App **nicht** ab. Ein übernommenes Postfach allein reicht damit nicht mehr.
+- Zurück auf Mail: selbst mit Passwort und Code, oder ein Administrator mit *App zurücksetzen* (bei verlorenem Telefon ohne Wiederherstellungscodes). Vorher die Identität der Person prüfen.
+- Verliert der einzige Administrator Telefon und Codes, hilft nur ein Eingriff in die Datenbank (`totp_secret` in `users` leeren).
+- Der Schlüssel liegt mit AES-256-GCM verschlüsselt in der Datenbank. Der Hauptschlüssel ist `SESSION_SECRET` bzw. `/data/session.secret`. Wird er geändert oder geht verloren, müssen alle die App neu einrichten.
 
 ## Sperre nach Fehlversuchen
 
@@ -59,5 +82,5 @@ Jede Antwort mit Status 2xx gilt als gesendet, Weiterleitungen werden nicht verf
 | Anmeldeversuche je IP | 30 in 15 Minuten |
 | Reset-Anfragen | je IP 10 in 15 Minuten, je Adresse 3 pro Stunde |
 | Hash-Berechnungen | höchstens 4 gleichzeitig, schützt den Server vor Überlast |
-| Sitzung | läuft nach 3 Stunden Inaktivität ab, höchstens 24 Stunden insgesamt |
+| Sitzung | läuft nach 7 Tagen Inaktivität ab, höchstens 30 Tage insgesamt, gebunden an den Gerätetyp |
 | Antworten | gleich für bekannte und unbekannte Adressen |

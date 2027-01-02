@@ -1696,3 +1696,59 @@ body {
     display: none;
   }
 }
+
+.second-factor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-block: 12px;
+}
+
+.second-factor h3,
+.second-factor p {
+  margin: 0;
+}
+
+.second-factor .qr {
+  align-self: flex-start;
+  background: #fff;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+
+.second-factor .recovery {
+  margin: 0;
+  user-select: all;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.login .inline-check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+}
+
+.login .inline-check input {
+  width: auto;
+  margin-top: 3px;
+}
+
+.second-factor label input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.second-factor .password-box input {
+  border: 0;
+  background: transparent;
+}
+
+.second-factor .primary.fit,
+.second-factor .text-button {
+  align-self: flex-start;
+}

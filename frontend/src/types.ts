@@ -70,6 +70,7 @@ export interface ManagedUser extends AuthUser {
   created_at: number;
   last_login: number | null;
   has_password: boolean;
+  second_factor: "mail" | "totp";
   locked_until: number | null;
 }
 
@@ -96,4 +97,14 @@ export interface StreamState {
 export interface ChatError {
   chatId: string;
   message: string;
+}
+
+export type LoginStep =
+  | { step: "done"; user: AuthUser }
+  | { step: "code"; method: "mail" | "totp"; challenge: string; ttlMinutes: number; rememberDays: number };
+
+export interface SecurityState {
+  method: "mail" | "totp";
+  recoveryLeft: number;
+  devices: number;
 }
