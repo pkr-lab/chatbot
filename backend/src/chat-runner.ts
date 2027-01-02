@@ -10,7 +10,7 @@ import {
 } from "./db.js";
 import { describeError } from "./llm.js";
 import { OllamaAbortedError, streamViaOllama } from "./ollama.js";
-import { buildHistory, buildSystem } from "./prompt.js";
+import { buildHistory, buildSystem, missingCommandNotice } from "./prompt.js";
 
 const HEARTBEAT_MS = 15000;
 
@@ -62,6 +62,13 @@ export const runCompletion = async (res: Response, options: RunOptions): Promise
 
   try {
     if (userMessage) emit(res, "user", userMessage);
+
+    const notice = missingCommandNotice(chatId);
+    if (notice) {
+      const message = insertMessage({ chat_id: chatId, role: "assistant", content: notice, stop_reason: "end_turn" });
+      emit(res, "done", { message, chat: getChat(chatId) });
+      return;
+    }
 
     const { blocks: system, sources } = buildSystem(userId, chatId);
     const sourceList = sources.length > 0 ? sources.join("\n") : null;

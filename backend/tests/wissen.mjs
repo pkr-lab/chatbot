@@ -49,5 +49,35 @@ assert.match(ask("/einsatz Was muss ich beachten?"), /Fahrzeugmappe[\s\S]*Bootsw
 assert.match(ask("/dlrg Wann ist der Crashkurs?"), /Vereinsdaten[\s\S]*Crashkurs-Wissen/);
 assert.doesNotMatch(ask("/dlrg Wo liegt die Tankkarte?"), /Fahrzeugmappe/);
 
+assert.deepEqual(scoped.commandsIn("/einsatz und /DLRG"), ["einsatz", "dlrg"]);
+assert.equal(scoped.withoutCommands("/einsatz Tank").trim(), "Tank");
+assert.equal(scoped.suggest("funkrufname"), null, "ohne Block hinweis kein Hinweis");
+write("plaudi.json", JSON.stringify({ profil: "dlrg", allgemein: "dlrg", befehle: { einsatz: ["einsatz/"], dlrg: ["alle/"] }, themen: { "einsatz/boot.md": "boot" }, hinweis: { einsatz: "funkrufname|\\bboote\\b", dlrg: "dlrg|crashkurs", fehlt: "x" } }));
+const hinted = loadKnowledge(dir, 1000);
+assert.equal(hinted.suggest("welche Funkrufnamen haben die Boote"), "einsatz");
+assert.equal(hinted.suggest("Wann ist der Crashkurs der DLRG?"), "dlrg");
+assert.equal(hinted.suggest("Was sind die Voraussetzungen für ein Studium?"), null);
+
+process.env.KNOWLEDGE_DIR = dir;
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "plaudi-befehl-"));
+const db = await import("../dist/db.js");
+const { buildSystem, missingCommandNotice } = await import("../dist/prompt.js");
+const user = db.createUser("befehl@example.com", "user");
+const chatWith = (...questions) => {
+  const chat = db.createChat(user.id, "t");
+  for (const content of questions) db.insertMessage({ chat_id: chat.id, role: "user", content });
+  return chat.id;
+};
+const sourcesOf = (...questions) => buildSystem(user.id, chatWith(...questions)).sources;
+assert.deepEqual(sourcesOf("welche Funkrufnamen haben die Boote"), []);
+assert.match(missingCommandNotice(chatWith("welche Funkrufnamen haben die Boote")), /\/einsatz/);
+assert.ok(sourcesOf("/einsatz Boote", "danke", "und sonst?", "welche Funkrufnamen haben die Boote").length > 0);
+assert.equal(missingCommandNotice(chatWith("/einsatz Boote", "danke", "welche Funkrufnamen haben die Boote")), null);
+assert.deepEqual(sourcesOf("/einsatz Boote", "/dlrg Verein"), sourcesOf("/dlrg Verein"), "der letzte Befehl gilt");
+assert.equal(missingCommandNotice(chatWith("Formuliere freundlich: der Crashkurs fällt aus")), null);
+assert.equal(missingCommandNotice(chatWith(`crashkurs ${"x".repeat(400)}`)), null);
+db.closeDb();
+
+fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("Wissensauswahl funktioniert");

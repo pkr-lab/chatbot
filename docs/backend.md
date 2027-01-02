@@ -18,7 +18,7 @@ Node.js 22, TypeScript, Express 5, `better-sqlite3`. Quellcode in `backend/src`,
 
 ## Besonderheiten
 
-- **Wissen nur auf Befehl**: Steht in `plaudi.json` ein Block `befehle` (Name → Ordner-Präfixe), lädt Plaudi Wissen nur, wenn die aktuelle oder die vorige Nachricht einen Befehl wie `/einsatz` enthält. Ohne Befehl bittet es bei Vereinsfragen darum. Ohne den Block zählen wie bisher nur die Stichwörter.
+- **Wissen nur auf Befehl**: Steht in `plaudi.json` ein Block `befehle` (Name → Ordner-Präfixe), lädt Plaudi Wissen nur auf einen Befehl wie `/einsatz`. Er gilt für den ganzen Chat, der zuletzt genannte zählt. Hat ein Chat noch keinen Befehl und trifft die Frage eine Wortliste aus dem Block `hinweis` (Befehl → Regex), antwortet Plaudi mit einem festen Hinweis statt mit dem Modell. Ausgenommen sind Nachrichten über 300 Zeichen und Textaufgaben („Formuliere …“, „Übersetze …“). Ohne den Block zählen wie bisher nur die Stichwörter.
 - **Laufende Antworten** liegen in einer `Map` von Chat-ID auf `AbortController`. `POST /stop` bricht darüber ab. Trennt der Browser die Verbindung, läuft die Antwort weiter.
 - **Heartbeat**: Alle 15 Sekunden wird ein SSE-Kommentar gesendet, damit Proxys die Verbindung nicht schließen.
 - **Statische Dateien**: Dateien unter `/assets` sind inhaltsadressiert und werden mit `immutable` ein Jahr gecacht. `index.html` wird nie gecacht. Antworten werden gzip-komprimiert, die API (inklusive Streams) nicht.

@@ -12,6 +12,7 @@ interface Settings {
   ausschliessen?: string[];
   themen?: Record<string, string>;
   befehle?: Record<string, string[]>;
+  hinweis?: Record<string, string>;
 }
 
 interface KnowledgeFile {
@@ -29,10 +30,19 @@ export interface Excerpt {
 export interface Knowledge {
   select: (question: string) => Excerpt;
   commands: string[];
+  commandsIn: (text: string) => string[];
+  withoutCommands: (text: string) => string;
+  suggest: (question: string) => string | null;
 }
 
 const nothing = (): Excerpt => ({ text: "", sources: [] });
-const empty: Knowledge = { select: nothing, commands: [] };
+const empty: Knowledge = {
+  select: nothing,
+  commands: [],
+  commandsIn: () => [],
+  withoutCommands: (text) => text,
+  suggest: () => null,
+};
 const titleOf = (name: string, text: string): string => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? name;
 
 const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8")) as T;
@@ -67,11 +77,27 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
       return [{ name, text, pattern: source ? new RegExp(source, "gi") : null, onlyOnHit }];
     });
 
+  const commandsIn = (text: string): string[] =>
+    commandPattern ? [...text.matchAll(commandPattern)].map((match) => match[1]?.toLowerCase() ?? "") : [];
+  const withoutCommands = (text: string): string => (commandPattern ? text.replace(commandPattern, " ") : text);
+
+  const triggers = Object.entries(settings.hinweis ?? {})
+    .map(([name, source]) => ({ name: name.toLowerCase(), pattern: new RegExp(source, "gi") }))
+    .filter((trigger) => scopes.has(trigger.name));
+
+  const suggest = (question: string): string | null => {
+    const ranked = triggers
+      .map((trigger) => ({ name: trigger.name, count: question.match(trigger.pattern)?.length ?? 0 }))
+      .filter((trigger) => trigger.count > 0)
+      .sort((a, b) => b.count - a.count);
+    return ranked[0]?.name ?? null;
+  };
+
   const select = (input: string): Excerpt => {
-    const used = commandPattern ? [...input.matchAll(commandPattern)].map((match) => match[1]?.toLowerCase() ?? "") : [];
+    const used = commandsIn(input);
     if (commandPattern && used.length === 0) return nothing();
     const prefixes = used.flatMap((command) => scopes.get(command) ?? []);
-    const question = commandPattern ? input.replace(commandPattern, " ") : input;
+    const question = withoutCommands(input);
     const scope = commandPattern ? files.filter((file) => prefixes.some((prefix) => file.name.startsWith(prefix))) : files;
     const hits = scope
       .flatMap((file) => {
@@ -102,5 +128,5 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
     return { text, sources };
   };
 
-  return { select, commands };
+  return { select, commands, commandsIn, withoutCommands, suggest };
 };

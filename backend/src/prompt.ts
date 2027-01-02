@@ -42,12 +42,33 @@ const commandHint = [
   `sondern bitte darum, die Frage mit einem dieser Befehle zu beginnen: ${commandList}.`,
 ].join(" ");
 
-const recentQuestions = (chatId: string): string =>
+const NOTICE_MAX_CHARS = 300;
+const textTask = /^\s*(bitte\s+)?(formulier|schreib|übersetz|überarbeit|korrigier|fass)/i;
+
+const questionsOf = (chatId: string): string[] =>
   listMessages(chatId)
     .filter((row) => row.role === "user")
-    .slice(-2)
-    .map((row) => row.content)
-    .join("\n");
+    .map((row) => row.content);
+
+const activeCommands = (questions: string[]): string[] =>
+  questions.map(knowledge.commandsIn).filter((commands) => commands.length > 0).at(-1) ?? [];
+
+const knowledgeQuery = (chatId: string): string => {
+  const questions = questionsOf(chatId);
+  const prefix = activeCommands(questions)
+    .map((command) => `/${command}`)
+    .join(" ");
+  return `${prefix}\n${questions.slice(-2).map(knowledge.withoutCommands).join("\n")}`;
+};
+
+export const missingCommandNotice = (chatId: string): string | null => {
+  const questions = questionsOf(chatId);
+  const question = questions.at(-1) ?? "";
+  if (activeCommands(questions).length > 0 || question.length > NOTICE_MAX_CHARS || textTask.test(question)) return null;
+  const command = knowledge.suggest(question);
+  if (!command) return null;
+  return `Dafür brauche ich die Vereinsunterlagen. Stell die Frage bitte noch einmal mit **/${command}** davor (Knopf beim Eingabefeld). Danach gilt der Befehl für den ganzen Chat.`;
+};
 
 const dayFormatter = new Intl.DateTimeFormat("de-DE", {
   timeZone: config.timezone,
@@ -74,7 +95,7 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): {
       text: `Eigene Anweisungen der Person, mit der du schreibst:\n${custom}`,
     });
   }
-  const excerpt = knowledge.select(recentQuestions(chatId));
+  const excerpt = knowledge.select(knowledgeQuery(chatId));
   if (excerpt.text) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt.text}` });
   else if (commandList) blocks.push({ type: "text", text: commandHint });
   return { blocks, sources: excerpt.sources };
