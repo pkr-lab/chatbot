@@ -12,7 +12,7 @@ export const PcGate = ({ status, onWake, onLogout }: PcGateProps) => {
   return (
     <main className="login pc-gate">
       <div className="form-like">
-        <Logo height={40} />
+        <Logo height={72} />
         <h1>{status === null ? "Einen Moment …" : starting ? "Der PC startet" : "Der PC ist aus"}</h1>
         <p role="status">
           {status === null

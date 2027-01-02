@@ -13,9 +13,10 @@ interface ComposerProps {
   maxChars: number;
   focusKey: string;
   context: ChatContext | null;
+  commands: string[];
 }
 
-export const Composer = ({ value, onChange, onSend, onStop, generating, maxChars, focusKey, context }: ComposerProps) => {
+export const Composer = ({ value, onChange, onSend, onStop, generating, maxChars, focusKey, context, commands }: ComposerProps) => {
   const area = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -45,6 +46,13 @@ export const Composer = ({ value, onChange, onSend, onStop, generating, maxChars
     void submit();
   };
 
+  const toggleCommand = (command: string): void => {
+    const prefix = `/${command} `;
+    const rest = value.replace(/^\/[\p{L}\p{N}_-]+\s*/u, "");
+    onChange(value.startsWith(prefix) ? rest : prefix + rest);
+    area.current?.focus();
+  };
+
   return (
     <form
       className="composer"
@@ -53,6 +61,16 @@ export const Composer = ({ value, onChange, onSend, onStop, generating, maxChars
         void submit();
       }}
     >
+      {commands.length > 0 ? (
+        <div className="commands" role="group" aria-label="Vereinswissen dazuladen">
+          <span>Vereinswissen:</span>
+          {commands.map((command) => (
+            <button key={command} type="button" aria-pressed={value.startsWith(`/${command} `)} onClick={() => toggleCommand(command)}>
+              /{command}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="composer-box">
         <textarea
           ref={area}

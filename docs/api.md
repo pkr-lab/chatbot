@@ -8,11 +8,12 @@ Alle Pfade liegen unter `/api`. Anfragen und Antworten sind JSON, Fehler haben d
 | --- | --- | --- |
 | GET | `/api/health` | `{ ok, authRequired, apiConfigured, chats, messages }`, ohne Anmeldung, auch für den Docker-Healthcheck |
 | GET | `/api/bootstrap` | Alles für den Seitenstart in einer Anfrage: `{ user, config, settings, chats, detail }`. Mit `?chat=<id>` enthält `detail` zusätzlich Nachrichten, `busy` und `context` |
-| GET | `/api/config` | `{ showThinking, maxMessageChars }` |
+| GET | `/api/config` | `{ showThinking, maxMessageChars, commands }` |
 | GET | `/api/pc/status` | `{ state: "off" \| "starting" \| "ready", error }` |
 | POST | `/api/pc/wake` | Rechner einschalten, `202` |
 | POST | `/api/messages/:messageId/rating` | Eigene Antwort bewerten: `{rating: 1|-1|0}`, `204` |
-| GET | `/api/admin/feedback` | Nur Admin: die letzten 30 schlecht bewerteten Antworten mit Frage und Quellen, ohne Namen |
+| GET | `/api/admin/feedback` | Nur Admin: bis zu 200 schlecht bewertete Antworten (offene zuerst) mit Frage, Quellen und `resolved_at`, ohne Namen |
+| PATCH | `/api/admin/feedback/:messageId` | Nur Admin: `{resolved: true|false}` markiert einen Eintrag als erledigt, `204` |
 | POST | `/api/notice/priority` | Vorrang-Hinweis bestätigen, `204`. `/api/bootstrap` meldet `priorityNotice: true`, wenn er nie oder vor mindestens 7 Tagen bestätigt wurde |
 | POST | `/api/pc/typing` | Modell geladen halten, `204` |
 | GET | `/api/settings` | `{ customInstructions }` |

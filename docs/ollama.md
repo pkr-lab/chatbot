@@ -28,6 +28,12 @@ Nach der Anmeldung erscheint der Hinweis „Andere Dinge haben Vorrang“. Nach 
 
 Liegt vor Ollama ein Vorrang-Proxy, sendet er `{"queued": true}`, solange andere Aufrufer Vorrang haben. Plaudi zeigt dann „Plaudi wartet, bis der PC frei ist“.
 
+## Antworttempo
+
+Das Tempo bestimmt vor allem, ob das Modell ganz in den Grafikspeicher passt (`curl <OLLAMA_URL>/api/ps`: `size_vram` gegen `size`). Gemessen am 02.01.2027 mit `gemma3:27b-it-q8_0` auf einer RTX 3080 Ti (12 GB): 9,5 von 29,5 GB auf der GPU, 3 bis 4 Tokens pro Sekunde. Ein Modell, das ganz in den Speicher passt, ist um ein Vielfaches schneller.
+
+Ollama übernimmt den Anfang eines Prompts aus dem Cache (gemessen 1 statt 11 Sekunden bei rund 3 750 Tokens). Deshalb steht Gleichbleibendes vorn (Basisprompt mit Datum, eigene Anweisungen) und der Wissensauszug hinten, mit fester Reihenfolge der Dateien. Der Basisprompt verlangt knappe Antworten.
+
 ## Kontext und Titel
 
 Das Verlaufsbudget richtet sich nach `OLLAMA_NUM_CTX`: `MAX_CONTEXT_CHARS` ist standardmäßig `(num_ctx − 4096) × 2,8` Zeichen, bei 16384 also 34 406. Der Chat-Titel wird aus der ersten Nachricht abgeleitet.

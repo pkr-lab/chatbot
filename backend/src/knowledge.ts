@@ -87,15 +87,19 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
         ? scope.filter((file) => file.pattern && !file.onlyOnHit).sort((a, b) => order(a.name) - order(b.name))
         : [];
     let total = 0;
-    const selected: string[] = [];
+    const selected: { name: string; text: string }[] = [];
     const sources: string[] = [];
     for (const file of [...scope.filter((candidate) => !candidate.pattern), ...hits, ...fallback]) {
       if (total + file.text.length > maxChars) continue;
       total += file.text.length;
-      selected.push(`### ${file.name}\n\n${file.text}`);
+      selected.push({ name: file.name, text: `### ${file.name}\n\n${file.text}` });
       sources.push(titleOf(file.name, file.text));
     }
-    return { text: selected.join("\n\n"), sources };
+    const text = selected
+      .sort((a, b) => order(a.name) - order(b.name) || a.name.localeCompare(b.name))
+      .map((entry) => entry.text)
+      .join("\n\n");
+    return { text, sources };
   };
 
   return { select, commands };

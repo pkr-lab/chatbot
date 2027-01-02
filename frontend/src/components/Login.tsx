@@ -101,7 +101,7 @@ export const Login = ({ onSuccess }: { onSuccess: () => void }) => {
             if (/^\d{6}$/.test(code)) void verify(code);
           }}
         >
-          <Logo height={52} />
+          <Logo height={84} />
           <p>
             Passwort stimmt. Wir haben einen 6-stelligen Code an <strong>{email.trim()}</strong> gesendet. Er ist 10 Minuten gültig.
           </p>
@@ -142,7 +142,7 @@ export const Login = ({ onSuccess }: { onSuccess: () => void }) => {
     return (
       <main className="login">
         <form onSubmit={(event) => void submitForgot(event)}>
-          <Logo height={52} />
+          <Logo height={84} />
           {mode === "forgot-sent" ? (
             <>
               <p>
@@ -177,7 +177,7 @@ export const Login = ({ onSuccess }: { onSuccess: () => void }) => {
   return (
     <main className="login">
       <form onSubmit={(event) => void submitPassword(event)}>
-        <Logo height={52} />
+        <Logo height={84} />
         <p>Melde dich mit E-Mail und Passwort an. Danach bestätigst du mit einem Code per Mail.</p>
         <label>
           <span>E-Mail-Adresse</span>

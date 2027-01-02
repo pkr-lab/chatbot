@@ -75,6 +75,7 @@ export interface FeedbackRow {
   answer: string;
   sources: string | null;
   created_at: number;
+  resolved_at: number | null;
 }
 
 export interface MemoryRow {
@@ -209,6 +210,11 @@ db.exec(`
   );
 `);
 
+const feedbackColumns = db.prepare<[], { name: string }>("PRAGMA table_info(feedback)").all();
+if (!feedbackColumns.some((column) => column.name === "resolved_at")) {
+  db.exec("ALTER TABLE feedback ADD COLUMN resolved_at INTEGER");
+}
+
 const MESSAGE_SELECT = "SELECT m.*, f.rating AS rating FROM messages m LEFT JOIN feedback f ON f.message_id = m.id";
 
 const stmts = {
@@ -227,12 +233,14 @@ const stmts = {
   getMessage: db.prepare<[number], MessageRow>(`${MESSAGE_SELECT} WHERE m.id = ?`),
   putFeedback: db.prepare(
     `INSERT INTO feedback (message_id, chat_id, rating, question, answer, sources, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(message_id) DO UPDATE SET rating = excluded.rating, created_at = excluded.created_at`,
+     ON CONFLICT(message_id) DO UPDATE SET rating = excluded.rating, created_at = excluded.created_at, resolved_at = NULL`,
   ),
   deleteFeedback: db.prepare("DELETE FROM feedback WHERE message_id = ?"),
   badFeedback: db.prepare<[], FeedbackRow>(
-    "SELECT message_id, question, answer, sources, created_at FROM feedback WHERE rating = -1 ORDER BY created_at DESC LIMIT 30",
+    `SELECT message_id, question, answer, sources, created_at, resolved_at FROM feedback WHERE rating = -1
+     ORDER BY resolved_at IS NOT NULL, created_at DESC LIMIT 200`,
   ),
+  resolveFeedback: db.prepare("UPDATE feedback SET resolved_at = ? WHERE message_id = ? AND rating = -1"),
   insertMessage: db.prepare(
     `INSERT INTO messages (chat_id, role, content, thinking, stop_reason, model, input_tokens, output_tokens, sources, created_at)
      VALUES (@chat_id, @role, @content, @thinking, @stop_reason, @model, @input_tokens, @output_tokens, @sources, @created_at)`,
@@ -366,6 +374,9 @@ export const rateMessage = (message: MessageRow, question: string, rating: -1 | 
 };
 
 export const badFeedback = (): FeedbackRow[] => stmts.badFeedback.all();
+
+export const resolveFeedback = (messageId: number, resolved: boolean): boolean =>
+  stmts.resolveFeedback.run(resolved ? Date.now() : null, messageId).changes > 0;
 
 export interface NewMessage {
   chat_id: string;

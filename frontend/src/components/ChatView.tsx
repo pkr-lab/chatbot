@@ -19,21 +19,31 @@ interface ChatViewProps {
 }
 
 const suggestions = [
-  "Fasse mir die wichtigsten Punkte eines Themas zusammen, das ich dir gleich nenne.",
-  "Hilf mir, einen Text sachlich und freundlich zu formulieren.",
-  "Erkläre mir ein technisches Konzept Schritt für Schritt mit Beispiel.",
+  { title: "Zusammenfassen", text: "Fasse mir die wichtigsten Punkte aus folgendem Text zusammen: " },
+  { title: "Formulieren", text: "Formuliere folgenden Text sachlich und freundlich: " },
+  { title: "Erklären", text: "Erkläre mir Schritt für Schritt mit Beispiel: " },
 ];
 
-const Typing = ({ label }: { label: string }) => (
-  <div className="typing" role="status">
-    <span className="dots" aria-hidden="true">
-      <i />
-      <i />
-      <i />
-    </span>
-    <span>{label}</span>
-  </div>
-);
+const Typing = ({ label }: { label: string }) => {
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="typing" role="status">
+      <span className="dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>{label}</span>
+      {seconds >= 3 ? <span aria-hidden="true">{seconds} s</span> : null}
+    </div>
+  );
+};
 
 export const ChatView = ({
   messages,
@@ -60,14 +70,14 @@ export const ChatView = ({
 
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (element && stick.current) element.scrollTop = element.scrollHeight;
+    if (element && stick.current) element.scrollTop = messages.length === 0 && !stream ? 0 : element.scrollHeight;
   }, [messages, stream?.text, stream?.thinking, error, remoteBusy]);
 
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
-      if (stick.current) element.scrollTop = element.scrollHeight;
+      if (stick.current && element.querySelector(".message")) element.scrollTop = element.scrollHeight;
     });
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
@@ -88,13 +98,14 @@ export const ChatView = ({
       <div className="chat-column">
         {empty ? (
           <section className="empty">
-            <Logo height={52} />
+            <Logo height={96} />
             <h1>{greeting()}</h1>
-            <p>Ich merke mir den Verlauf jedes einzelnen Chats.</p>
+            <p>Womit kann ich helfen?</p>
             <div className="chips">
-              {suggestions.map((text) => (
-                <button key={text} type="button" className="chip" onClick={() => onSuggestion(text)}>
-                  {text}
+              {suggestions.map((item) => (
+                <button key={item.title} type="button" className="chip" onClick={() => onSuggestion(item.text)}>
+                  <strong>{item.title}</strong>
+                  <span>{item.text.replace(/: $/, " …")}</span>
                 </button>
               ))}
             </div>

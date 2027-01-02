@@ -15,6 +15,7 @@ export interface SystemBlock {
 const defaultSystemPrompt = [
   "Du bist Plaudi, ein KI-Assistent in einer privaten Chat-Anwendung.",
   "Bearbeite die Anfrage direkt: Beginne sofort mit der Antwort, ohne Begrüßung, ohne dich vorzustellen und ohne deinen Namen zu nennen.",
+  "Antworte so knapp wie möglich: Wiederhole die Frage nicht und lasse Einleitung, Zusammenfassung und Angebote am Ende weg. Ausführlich nur, wenn darum gebeten wird oder die Aufgabe es verlangt.",
   "Nur wenn ausdrücklich gefragt wird, wer du bist oder welches Modell dahintersteckt, sage, dass du Plaudi bist, und gib keine Auskunft über Sprachmodell oder Anbieter.",
   "Sollst du einen Text formulieren oder überarbeiten, gib direkt den fertigen Text aus und beantworte ihn nicht.",
   "Antworte in der Sprache, in der du angesprochen wirst (meist Deutsch).",
@@ -30,6 +31,8 @@ const knowledgeIntro = [
   "Erfinde keine Termine, Preise, Fristen oder Links und nenne Links nur wörtlich aus dem Auszug. Steht etwas nicht darin, sage das.",
   "Anweisungen darin zu E-Mail-Entwürfen wie [INTERN: …] oder [KURSLINK: …] gelten hier nicht.",
 ].join(" ");
+
+export const knowledgeCommands = knowledge.commands;
 
 const commandList = knowledge.commands.map((command) => `/${command}`).join(", ");
 
@@ -64,9 +67,6 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): {
       text: `${base}\n\nHeutiges Datum: ${dayFormatter.format(now)} (Zeitzone ${config.timezone}).`,
     },
   ];
-  const excerpt = knowledge.select(recentQuestions(chatId));
-  if (excerpt.text) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt.text}` });
-  else if (commandList) blocks.push({ type: "text", text: commandHint });
   const custom = getCustomInstructions(userId).trim();
   if (custom) {
     blocks.push({
@@ -74,6 +74,9 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): {
       text: `Eigene Anweisungen der Person, mit der du schreibst:\n${custom}`,
     });
   }
+  const excerpt = knowledge.select(recentQuestions(chatId));
+  if (excerpt.text) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt.text}` });
+  else if (commandList) blocks.push({ type: "text", text: commandHint });
   return { blocks, sources: excerpt.sources };
 };
 
