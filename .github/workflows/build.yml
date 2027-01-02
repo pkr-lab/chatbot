@@ -51,6 +51,8 @@ jobs:
     name: Image bauen
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     permissions:
       contents: read
       packages: write
@@ -76,15 +78,69 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/pkr-lab/plaudi:${{ steps.tag.outputs.tag }}
 
-      - name: Neuen Tag melden
-        if: github.event_name != 'pull_request'
+  rollout:
+    name: Tag in capulus-core setzen und mergen
+    needs: image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pkr-lab/capulus-core
+          token: ${{ secrets.PROMOTE_TOKEN }}
+
+      - name: PyYAML installieren
+        run: pip install --disable-pip-version-check pyyaml
+
+      - name: PR öffnen, CI abwarten und mergen
+        env:
+          GH_TOKEN: ${{ secrets.PROMOTE_TOKEN }}
+          TAG: ${{ needs.image.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          {
-            echo "### Plaudi: neues Image gepusht"
-            echo
-            echo '```'
-            echo "ghcr.io/pkr-lab/plaudi:${{ steps.tag.outputs.tag }}"
-            echo '```'
-            echo
-            echo "In capulus-core \`argocd/apps/prod/plaudi/values.yaml\` unter \`image.tag\` eintragen."
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          values=argocd/apps/prod/plaudi/values.yaml
+          branch=bump/plaudi-image
+          title="chore(plaudi): image.tag auf $TAG"
+
+          git switch -C "$branch"
+          rc=0
+          python3 scripts/bump-image-tag.py "$values" "$TAG" || rc=$?
+          if [ "$rc" = 3 ]; then
+            exit 0
+          fi
+          [ "$rc" = 0 ] || exit "$rc"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -a -m "$title"
+          git push -q --force origin "$branch"
+          sha=$(git rev-parse HEAD)
+
+          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --base main --head "$branch" --title "$title" \
+              --body "Neues Image ghcr.io/pkr-lab/plaudi:$TAG ($RUN_URL). Wird nach grüner CI automatisch gemergt."
+          else
+            gh pr edit "$branch" --title "$title"
+          fi
+
+          result=""
+          for _ in $(seq 80); do
+            result=$(gh run list --workflow ci.yml --commit "$sha" --event pull_request --limit 1 \
+              --json status,conclusion --jq '.[] | select(.status == "completed") | .conclusion')
+            [ -z "$result" ] || break
+            sleep 15
+          done
+          if [ "$result" != success ]; then
+            echo "::error::CI in capulus-core ist nicht grün (${result:-Zeitüberschreitung}), PR bleibt offen."
+            exit 1
+          fi
+
+          for _ in $(seq 10); do
+            if gh pr merge "$branch" --squash --match-head-commit "$sha"; then
+              echo "Plaudi: $TAG ist gemergt, ArgoCD rollt aus." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Merge fehlgeschlagen, PR bleibt offen."
+          exit 1
