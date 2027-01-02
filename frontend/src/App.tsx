@@ -15,6 +15,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import type { Bootstrap } from "./types";
 
+const AdminPanel = lazy(() => import("./components/AdminPanel").then((module) => ({ default: module.AdminPanel })));
 const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((module) => ({ default: module.SettingsDialog })));
 
 interface ShellProps {
@@ -36,6 +37,7 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [draft, setDraft] = useState("");
 
   const { config, settings } = app;
@@ -77,6 +79,11 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
           generatingId={app.streamingChatId}
           open={sidebarOpen}
           userEmail={user.email}
+          isAdmin={user.role === "admin"}
+          onOpenAdmin={() => {
+            setSidebarOpen(false);
+            setAdminOpen(true);
+          }}
           themeMode={theme.mode}
           onCycleTheme={theme.cycle}
           onSelect={select}
@@ -97,7 +104,7 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
               <Icon name="menu" size={20} />
             </button>
             <span className="topbar-logo">
-              <Logo height={24} />
+              <Logo height={32} />
             </span>
             <h1 className="topbar-title">{title}</h1>
             <button type="button" className="icon-button menu" onClick={() => select(null)} aria-label="Neuer Chat">
@@ -130,8 +137,15 @@ const Shell = ({ initial, onLoggedOut }: ShellProps) => {
             maxChars={config.maxMessageChars}
             focusKey={app.activeId ?? "new"}
             context={app.context}
+            commands={config.commands}
           />
         </main>
+
+        {adminOpen ? (
+          <Suspense fallback={null}>
+            <AdminPanel user={user} onClose={() => setAdminOpen(false)} />
+          </Suspense>
+        ) : null}
 
         {settingsOpen ? (
           <Suspense fallback={null}>
@@ -168,7 +182,7 @@ const Main = () => {
   if (state.kind === "loading") {
     return (
       <div className="splash" role="status" aria-label="Lade">
-        <Logo height={40} />
+        <Logo height={72} />
       </div>
     );
   }
@@ -176,7 +190,7 @@ const Main = () => {
     return (
       <main className="login">
         <div className="form-like">
-          <Logo height={40} />
+          <Logo height={72} />
           <h1>Server nicht erreichbar</h1>
           <p>Der Server antwortet nicht.</p>
           <button

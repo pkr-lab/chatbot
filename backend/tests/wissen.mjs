@@ -28,6 +28,10 @@ assert.doesNotMatch(select("Was macht die DLRG?"), /Crashkurs|Trainingszeiten|Ni
 assert.doesNotMatch(loadKnowledge(dir, 30).select("crash training training").text, /Crashkurs-Wissen/);
 assert.equal(loadKnowledge(undefined, 1000).select("crash").text, "");
 
+const vorn = knowledge.select("crash training training").text;
+const hinten = knowledge.select("crash crash training").text;
+assert.equal(vorn, hinten, "Reihenfolge im Prompt hängt nicht von der Trefferzahl ab");
+
 assert.deepEqual(knowledge.commands, []);
 write("intern__tank.md", "Fahrzeugmappe");
 write("einsatz__boot.md", "Bootswissen");

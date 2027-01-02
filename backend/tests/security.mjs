@@ -341,6 +341,14 @@ const run = async () => {
   check("Benutzer sieht die Auswertung nicht", (await rater.call("GET", "/api/admin/feedback")).status === 403);
   const report = (await adminPanel.call("GET", "/api/admin/feedback")).data;
   check("Admin sieht Frage, Antwort und Quellen ohne Namen", report.length === 1 && report[0].question === "Testfrage" && report[0].answer === "Testantwort" && report[0].sources === "Verein" && !JSON.stringify(report).includes("nutzer@"));
+  const entry = `/api/admin/feedback/${answerId}`;
+  check("Benutzer darf nichts als erledigt markieren", (await rater.call("PATCH", entry, { resolved: true })).status === 403);
+  check("resolved muss ein Boolean sein", (await adminPanel.call("PATCH", entry, { resolved: "ja" })).status === 400);
+  check("Admin markiert als erledigt", (await adminPanel.call("PATCH", entry, { resolved: true })).status === 204);
+  check("Erledigt steht in der Auswertung", typeof (await adminPanel.call("GET", "/api/admin/feedback")).data[0].resolved_at === "number");
+  await rate(rater, -1);
+  check("Neue Bewertung öffnet den Eintrag wieder", (await adminPanel.call("GET", "/api/admin/feedback")).data[0].resolved_at === null);
+  check("Unbekannte Bewertung -> 404", (await adminPanel.call("PATCH", "/api/admin/feedback/999999", { resolved: true })).status === 404);
   await rate(rater, 0);
   check("Zurückgenommene Bewertung verschwindet", (await adminPanel.call("GET", "/api/admin/feedback")).data.length === 0);
   await rate(rater, -1);

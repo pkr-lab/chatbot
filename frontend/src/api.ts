@@ -42,6 +42,8 @@ export const api = {
   confirmPriorityNotice: () => request<void>("/notice/priority", { method: "POST" }),
   rate: (id: number, rating: number) => request<void>(`/messages/${id}/rating`, json({ rating })),
   feedback: () => request<Feedback[]>("/admin/feedback"),
+  resolveFeedback: (messageId: number, resolved: boolean) =>
+    request<void>(`/admin/feedback/${messageId}`, { method: "PATCH", body: JSON.stringify({ resolved }) }),
   pcStatus: () => request<PcStatus>("/pc/status"),
   pcWake: () => request<PcStatus>("/pc/wake", { method: "POST" }),
   pcTyping: () => request<void>("/pc/typing", { method: "POST" }),

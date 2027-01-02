@@ -6,7 +6,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { adminRouter, authRouter, csrfGuard, initUsers, requireAdmin, requireAuth } from "./auth.js";
 import { config } from "./config.js";
 import { closeDb } from "./db.js";
-import { apiRouter, feedbackReport } from "./routes.js";
+import { apiRouter, feedbackReport, feedbackResolve } from "./routes.js";
 
 const app = express();
 
@@ -42,6 +42,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api", csrfGuard);
 app.use("/api/auth", authRouter());
 app.get("/api/admin/feedback", requireAuth, requireAdmin, feedbackReport);
+app.patch("/api/admin/feedback/:messageId", requireAuth, requireAdmin, feedbackResolve);
 app.use("/api/admin", requireAuth, requireAdmin, adminRouter());
 app.use("/api", requireAuth, apiRouter());
 

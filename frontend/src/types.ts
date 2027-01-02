@@ -27,6 +27,7 @@ export interface Feedback {
   answer: string;
   sources: string | null;
   created_at: number;
+  resolved_at: number | null;
 }
 
 export interface ChatDetail {
@@ -38,6 +39,7 @@ export interface ChatDetail {
 export interface AppConfig {
   showThinking: boolean;
   maxMessageChars: number;
+  commands: string[];
 }
 
 export interface PcStatus {

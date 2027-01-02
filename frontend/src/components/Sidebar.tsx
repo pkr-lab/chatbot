@@ -14,6 +14,8 @@ interface SidebarProps {
   generatingId: string | null;
   open: boolean;
   userEmail: string;
+  isAdmin: boolean;
+  onOpenAdmin: () => void;
   themeMode: ThemeMode;
   onCycleTheme: () => void;
   onSelect: (id: string | null) => void;
@@ -139,6 +141,8 @@ export const Sidebar = ({
   generatingId,
   open,
   userEmail,
+  isAdmin,
+  onOpenAdmin,
   themeMode,
   onCycleTheme,
   onSelect,
@@ -157,7 +161,7 @@ export const Sidebar = ({
       <aside className={`sidebar${open ? " open" : ""}`} aria-label="Chats">
         <div className="sidebar-top">
           <div className="brand">
-            <Logo height={32} />
+            <Logo height={46} />
           </div>
           <button type="button" className="icon-button close-sidebar" onClick={onClose} aria-label="Seitenleiste schließen">
             <Icon name="close" size={18} />
@@ -206,14 +210,16 @@ export const Sidebar = ({
           )}
         </nav>
 
-        <div className="whoami" title={userEmail}>
-          {userEmail}
-        </div>
+        {isAdmin ? (
+          <button type="button" className="admin-link" onClick={onOpenAdmin}>
+            <Icon name="shield" size={17} />
+            <span>Admin-Panel</span>
+          </button>
+        ) : null}
 
         <div className="sidebar-foot">
-          <span className="memory-chip static">
-            <Icon name="brain" size={15} />
-            <span>Verlauf je Chat</span>
+          <span className="whoami" title={userEmail}>
+            {userEmail}
           </span>
           <div className="foot-buttons">
             <button type="button" className="icon-button" onClick={onOpenSettings} aria-label="Einstellungen" title="Einstellungen">

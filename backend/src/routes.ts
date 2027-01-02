@@ -16,13 +16,14 @@ import {
   listMessages,
   rateMessage,
   renameChat,
+  resolveFeedback,
   searchChats,
   setPinned,
   setUserSetting,
   touchChat,
   type ChatRow,
 } from "./db.js";
-import { buildHistory, getCustomInstructions } from "./prompt.js";
+import { buildHistory, getCustomInstructions, knowledgeCommands } from "./prompt.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 120;
@@ -35,6 +36,7 @@ const noticeDue = (userId: number): boolean => Date.now() - Number(getUserSettin
 const publicConfig = () => ({
   showThinking: config.showThinking,
   maxMessageChars: config.maxMessageChars,
+  commands: knowledgeCommands,
 });
 
 const settingsFor = (userId: number) => ({
@@ -62,6 +64,19 @@ const contextOf = (chatId: string) => {
 
 export const feedbackReport = (_req: express.Request, res: Response): void => {
   res.json(badFeedback());
+};
+
+export const feedbackResolve = (req: express.Request, res: Response): void => {
+  const resolved: unknown = req.body?.resolved;
+  if (typeof resolved !== "boolean") {
+    res.status(400).json({ error: "resolved muss ein Boolean sein." });
+    return;
+  }
+  if (!resolveFeedback(Number(req.params.messageId), resolved)) {
+    res.status(404).json({ error: "Bewertung nicht gefunden." });
+    return;
+  }
+  res.status(204).end();
 };
 
 const ownChat = (id: string, res: Response): ChatRow | undefined => getOwnedChat(id, currentUser(res).id);

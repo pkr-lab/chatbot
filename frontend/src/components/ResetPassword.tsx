@@ -39,7 +39,7 @@ export const ResetPassword = () => {
   return (
     <main className="login">
       <form onSubmit={(event) => void submit(event)}>
-        <Logo height={52} />
+        <Logo height={84} />
         {done ? (
           <>
             <p>Dein Passwort wurde gesetzt. Alle bisherigen Sitzungen wurden beendet.</p>

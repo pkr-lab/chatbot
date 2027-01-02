@@ -10,7 +10,14 @@ if (!window.location.pathname.startsWith("/reset")) prefetchBootstrap();
 const root = document.getElementById("root");
 
 if (root) {
-  createRoot(root).render(
+  window.addEventListener("vite:preloadError", (event) => {
+  if (Date.now() - Number(sessionStorage.getItem("reloadedAt")) < 10000) return;
+  event.preventDefault();
+  sessionStorage.setItem("reloadedAt", String(Date.now()));
+  window.location.reload();
+});
+
+createRoot(root).render(
     <StrictMode>
       <App />
     </StrictMode>,
