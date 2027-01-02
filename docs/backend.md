@@ -10,7 +10,7 @@ Node.js 22, TypeScript, Express 5, `better-sqlite3`. Quellcode in `backend/src`,
 | `mailer.ts` | Mailversand über Webhook, SMTP oder Konsole |
 | `ollama.ts` | Streaming-Aufruf, Wecken, Vorladen, PC-Status, Tipp-Meldung |
 | `llm.ts` | Titel aus der ersten Nachricht, Kontextfenster, Fehlertexte |
-| `knowledge.ts` | Wählt per Stichwort die passenden Wissensdateien |
+| `knowledge.ts` | Wählt per Befehl und Stichwort die passenden Wissensdateien |
 | `prompt.ts` | Systemprompt und Verlauf je Chat |
 | `chat-runner.ts` | Ablauf einer Antwort: SSE öffnen, streamen, speichern, Abbruch. Verwaltet laufende Antworten je Chat |
 | `routes.ts` | REST-Endpunkte, Eingabevalidierung |
@@ -18,6 +18,7 @@ Node.js 22, TypeScript, Express 5, `better-sqlite3`. Quellcode in `backend/src`,
 
 ## Besonderheiten
 
+- **Wissen nur auf Befehl**: Steht in `plaudi.json` ein Block `befehle` (Name → Ordner-Präfixe), lädt Plaudi Wissen nur, wenn die aktuelle oder die vorige Nachricht einen Befehl wie `/einsatz` enthält. Ohne Befehl bittet es bei Vereinsfragen darum. Ohne den Block zählen wie bisher nur die Stichwörter.
 - **Laufende Antworten** liegen in einer `Map` von Chat-ID auf `AbortController`. `POST /stop` bricht darüber ab. Trennt der Browser die Verbindung, läuft die Antwort weiter.
 - **Heartbeat**: Alle 15 Sekunden wird ein SSE-Kommentar gesendet, damit Proxys die Verbindung nicht schließen.
 - **Statische Dateien**: Dateien unter `/assets` sind inhaltsadressiert und werden mit `immutable` ein Jahr gecacht. `index.html` wird nie gecacht. Antworten werden gzip-komprimiert, die API (inklusive Streams) nicht.
