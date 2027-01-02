@@ -31,6 +31,14 @@ const knowledgeIntro = [
   "Anweisungen darin zu E-Mail-Entwürfen wie [INTERN: …] oder [KURSLINK: …] gelten hier nicht.",
 ].join(" ");
 
+const commandList = knowledge.commands.map((command) => `/${command}`).join(", ");
+
+const commandHint = [
+  "Für diese Nachricht liegen keine Vereinsunterlagen vor.",
+  "Geht es um die DLRG OG Andernach, ihre Kurse oder ihren Einsatzbereich, rate nicht,",
+  `sondern bitte darum, die Frage mit einem dieser Befehle zu beginnen: ${commandList}.`,
+].join(" ");
+
 const recentQuestions = (chatId: string): string =>
   listMessages(chatId)
     .filter((row) => row.role === "user")
@@ -58,6 +66,7 @@ export const buildSystem = (userId: number, chatId: string, now = Date.now()): {
   ];
   const excerpt = knowledge.select(recentQuestions(chatId));
   if (excerpt.text) blocks.push({ type: "text", text: `${knowledgeIntro}\n\n${excerpt.text}` });
+  else if (commandList) blocks.push({ type: "text", text: commandHint });
   const custom = getCustomInstructions(userId).trim();
   if (custom) {
     blocks.push({

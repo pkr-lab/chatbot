@@ -11,12 +11,14 @@ interface Settings {
   allgemein: string;
   ausschliessen?: string[];
   themen?: Record<string, string>;
+  befehle?: Record<string, string[]>;
 }
 
 interface KnowledgeFile {
   name: string;
   text: string;
   pattern: RegExp | null;
+  onlyOnHit: boolean;
 }
 
 export interface Excerpt {
@@ -26,10 +28,11 @@ export interface Excerpt {
 
 export interface Knowledge {
   select: (question: string) => Excerpt;
+  commands: string[];
 }
 
 const nothing = (): Excerpt => ({ text: "", sources: [] });
-const empty: Knowledge = { select: nothing };
+const empty: Knowledge = { select: nothing, commands: [] };
 const titleOf = (name: string, text: string): string => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? name;
 
 const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8")) as T;
@@ -40,6 +43,9 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
   const themen = readJson<Record<string, Record<string, string | Entry>>>(path.join(dir, "themen.json"))[settings.profil] ?? {};
   const excluded = new Set(settings.ausschliessen ?? []);
   const general = new RegExp(settings.allgemein, "i");
+  const scopes = new Map(Object.entries(settings.befehle ?? {}).map(([name, prefixes]) => [name.toLowerCase(), prefixes]));
+  const commands = [...scopes.keys()];
+  const commandPattern = commands.length > 0 ? new RegExp(`(?<=^|\\s)/(${commands.join("|")})(?![\\p{L}\\p{N}_/-])`, "giu") : null;
 
   const files: KnowledgeFile[] = fs
     .readdirSync(dir)
@@ -57,22 +63,33 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
         .join("\n")
         .trim();
       if (!text || (!source && !name.startsWith("alle/"))) return [];
-      return [{ name, text, pattern: source ? new RegExp(source, "gi") : null }];
+      const onlyOnHit = typeof entry === "object" && entry.nurBeiTreffer === true;
+      return [{ name, text, pattern: source ? new RegExp(source, "gi") : null, onlyOnHit }];
     });
 
-  const select = (question: string): Excerpt => {
-    const hits = files
+  const select = (input: string): Excerpt => {
+    const used = commandPattern ? [...input.matchAll(commandPattern)].map((match) => match[1]?.toLowerCase() ?? "") : [];
+    if (commandPattern && used.length === 0) return nothing();
+    const prefixes = used.flatMap((command) => scopes.get(command) ?? []);
+    const question = commandPattern ? input.replace(commandPattern, " ") : input;
+    const scope = commandPattern ? files.filter((file) => prefixes.some((prefix) => file.name.startsWith(prefix))) : files;
+    const hits = scope
       .flatMap((file) => {
         const count = file.pattern ? (question.match(file.pattern)?.length ?? 0) : 0;
         return count > 0 ? [{ file, count }] : [];
       })
       .sort((a, b) => b.count - a.count)
       .map((hit) => hit.file);
-    if (hits.length === 0 && !general.test(question)) return nothing();
+    if (!commandPattern && hits.length === 0 && !general.test(question)) return nothing();
+    const order = (name: string): number => prefixes.findIndex((prefix) => name.startsWith(prefix));
+    const fallback =
+      commandPattern && hits.length === 0
+        ? scope.filter((file) => file.pattern && !file.onlyOnHit).sort((a, b) => order(a.name) - order(b.name))
+        : [];
     let total = 0;
     const selected: string[] = [];
     const sources: string[] = [];
-    for (const file of [...files.filter((candidate) => !candidate.pattern), ...hits]) {
+    for (const file of [...scope.filter((candidate) => !candidate.pattern), ...hits, ...fallback]) {
       if (total + file.text.length > maxChars) continue;
       total += file.text.length;
       selected.push(`### ${file.name}\n\n${file.text}`);
@@ -81,5 +98,5 @@ export const loadKnowledge = (dir: string | undefined, maxChars: number): Knowle
     return { text: selected.join("\n\n"), sources };
   };
 
-  return { select };
+  return { select, commands };
 };
