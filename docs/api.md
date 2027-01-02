@@ -24,13 +24,19 @@ Alle Pfade liegen unter `/api`. Anfragen und Antworten sind JSON, Fehler haben d
 | Methode | Pfad | Beschreibung |
 | --- | --- | --- |
 | GET | `/api/auth/me` | `{ authenticated, user? }` |
-| POST | `/api/auth/login` | `{ email, password }`. Bei Erfolg `{ step: "code", challenge, ttlMinutes }` und Code per Mail, noch keine Sitzung. Falsch: `401` mit verbleibenden Versuchen, gesperrt: `423` mit `lockedUntil` |
-| POST | `/api/auth/verify` | `{ email, code, challenge }`. Bei Erfolg Cookie, sonst `401` oder `423` |
+| POST | `/api/auth/login` | `{ email, password }`. Auf einem gemerkten Gerät `{ step: "done", user }` mit Sitzung. Sonst `{ step: "code", method: "mail"\|"totp", challenge, ttlMinutes, rememberDays }`, bei `mail` geht ein Code raus, noch keine Sitzung. Falsch: `401` mit verbleibenden Versuchen, gesperrt: `423` mit `lockedUntil` |
+| POST | `/api/auth/verify` | `{ email, code, challenge, remember? }`. `code` ist Mail-Code, App-Code oder Wiederherstellungscode. Bei Erfolg Cookie, sonst `401` oder `423` |
 | POST | `/api/auth/forgot` | `{ email }`, antwortet immer `202`. Nur für bekannte Adressen geht ein Link raus |
 | POST | `/api/auth/reset` | `{ token, password }`. Setzt das Passwort, beendet alle Sitzungen, hebt die Sperre auf |
 | POST | `/api/auth/password` | Angemeldet: `{ current, next }`. Beendet alle anderen Sitzungen, nach 3 falschen Eingaben `423` |
 | POST | `/api/auth/logout` | Beendet die Sitzung serverseitig und löscht das Cookie |
-| POST | `/api/auth/logout-all` | Beendet alle Sitzungen des Benutzers |
+| POST | `/api/auth/logout-all` | Beendet alle Sitzungen des Benutzers und vergisst alle Geräte |
+| GET | `/api/auth/security` | Angemeldet: `{ method, recoveryLeft, devices }` |
+| POST | `/api/auth/devices/forget` | Angemeldet: vergisst alle gemerkten Geräte |
+| POST | `/api/auth/totp/setup` | Angemeldet: `{ password }`, liefert `{ secret, uri, qr }`, 10 Minuten gültig |
+| POST | `/api/auth/totp/enable` | Angemeldet: `{ code }`, liefert `{ recoveryCodes }`, beendet andere Sitzungen |
+| POST | `/api/auth/totp/disable` | Angemeldet: `{ password, code }`, zurück auf Mail-Codes |
+| POST | `/api/admin/users/:id/reset-second-factor` | Administrator: entfernt die Authenticator-App eines anderen Kontos, beendet dessen Sitzungen |
 
 ## Benutzerverwaltung (nur Administratoren)
 

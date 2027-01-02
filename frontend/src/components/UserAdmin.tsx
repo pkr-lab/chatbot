@@ -59,6 +59,13 @@ export const UserAdmin = ({ user }: { user: AuthUser }) => {
       await reload();
     });
 
+  const resetFactor = (target: ManagedUser): Promise<void> =>
+    guard(async () => {
+      if (!window.confirm(`Authenticator-App von ${target.email} entfernen? Danach kommt der Code wieder per Mail und alle Sitzungen enden.`)) return;
+      await api.resetSecondFactor(target.id);
+      await reload();
+    });
+
   const inviteUser = (target: ManagedUser): Promise<void> =>
     guard(async () => {
       await api.inviteUser(target.id);
@@ -77,6 +84,7 @@ export const UserAdmin = ({ user }: { user: AuthUser }) => {
                     {item.role === "admin" ? "Administrator" : "Benutzer"}
                     {item.last_login ? ` · zuletzt ${new Date(item.last_login).toLocaleDateString("de-DE")}` : " · noch nie angemeldet"}
                   </span>
+                  {item.second_factor === "totp" ? <span className="flag">Authenticator-App</span> : null}
                   {!item.has_password ? <span className="flag">Passwort noch nicht festgelegt</span> : null}
                   {item.locked_until ? (
                     <span className="flag bad">
@@ -88,6 +96,11 @@ export const UserAdmin = ({ user }: { user: AuthUser }) => {
                   {item.locked_until ? (
                     <button type="button" className="text-button" onClick={() => void unlockUser(item)}>
                       Entsperren
+                    </button>
+                  ) : null}
+                  {item.id !== user.id && item.second_factor === "totp" ? (
+                    <button type="button" className="text-button" onClick={() => void resetFactor(item)}>
+                      App zurücksetzen
                     </button>
                   ) : null}
                   {item.id === user.id ? null : item.has_password ? (

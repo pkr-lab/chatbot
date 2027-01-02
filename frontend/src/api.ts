@@ -1,4 +1,4 @@
-import type { AuthUser, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Feedback, Message, PcStatus, Settings } from "./types";
+import type { AuthUser, LoginStep, SecurityState, ManagedUser, AppConfig, Bootstrap, Chat, ChatContext, ChatDetail, Feedback, Message, PcStatus, Settings } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -49,10 +49,15 @@ export const api = {
   pcTyping: () => request<void>("/pc/typing", { method: "POST" }),
   context: (id: string) => request<ChatContext>(`/chats/${id}/context`),
   me: () => request<{ authenticated: boolean }>("/auth/me"),
-  login: (email: string, password: string) =>
-    request<{ step: "code"; challenge: string; ttlMinutes: number }>("/auth/login", json({ email, password })),
-  verifyCode: (email: string, code: string, challenge: string) =>
-    request<{ ok: true; user: AuthUser }>("/auth/verify", json({ email, code, challenge })),
+  login: (email: string, password: string) => request<LoginStep>("/auth/login", json({ email, password })),
+  verifyCode: (email: string, code: string, challenge: string, remember: boolean) =>
+    request<{ ok: true; user: AuthUser }>("/auth/verify", json({ email, code, challenge, remember })),
+  security: () => request<SecurityState>("/auth/security"),
+  forgetDevices: () => request<{ ok: true }>("/auth/devices/forget", { method: "POST" }),
+  totpSetup: (password: string) => request<{ secret: string; uri: string; qr: string }>("/auth/totp/setup", json({ password })),
+  totpEnable: (code: string) => request<{ recoveryCodes: string[] }>("/auth/totp/enable", json({ code })),
+  totpDisable: (password: string, code: string) => request<{ ok: true }>("/auth/totp/disable", json({ password, code })),
+  resetSecondFactor: (id: number) => request<{ ok: true }>(`/admin/users/${id}/reset-second-factor`, { method: "POST" }),
   forgot: (email: string) => request<{ ok: true }>("/auth/forgot", json({ email })),
   resetPassword: (token: string, password: string) => request<{ ok: true }>("/auth/reset", json({ token, password })),
   changePassword: (current: string, next: string) => request<{ ok: true }>("/auth/password", json({ current, next })),

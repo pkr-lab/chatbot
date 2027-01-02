@@ -6,9 +6,33 @@ import express from "express";
 import { config } from "./config.js";
 import { serverSecret } from "./secret.js";
 import {
+  deviceFamily,
+  enrolment,
+  matchTotp,
+  newRecoveryCodes,
+  newTotpSecret,
+  normalizeRecoveryCode,
+  openSecret,
+  recoveryHash,
+  sealSecret,
+} from "./second-factor.js";
+import {
   adminCount,
   adoptOrphans,
   bumpCodeAttempts,
+  countDevices,
+  countRecoveryCodes,
+  deleteDevice,
+  deleteUserDevices,
+  disableTotp,
+  enableTotp,
+  findDevice,
+  findRotatedDevice,
+  insertDevice,
+  rotateDevice,
+  setTotpPending,
+  setTotpStep,
+  useRecoveryCode,
   clearAttempts,
   clearAttemptsByPrefix,
   lockedUntilByPrefix,
@@ -37,8 +61,9 @@ import {
   touchSession,
   updateRole,
   userCount,
+  type UserRow,
 } from "./db.js";
-import { loginCodeMail, resetMail, sendMail, transportKind } from "./mailer.js";
+import { loginCodeMail, resetMail, securityMail, sendMail, transportKind } from "./mailer.js";
 import { DUMMY_HASH, hashPassword, validatePassword, verifyPassword } from "./password.js";
 
 export interface AuthUser {
@@ -48,7 +73,11 @@ export interface AuthUser {
 }
 
 const COOKIE_NAME = config.secureCookies ? "__Host-plaudi_session" : "plaudi_session";
+const DEVICE_COOKIE = config.secureCookies ? "__Host-plaudi_device" : "plaudi_device";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ENROLMENT_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
+const MAX_FACTOR_FAILURES = 10;
 const RESEND_COOLDOWN_MS = config.codeResendSeconds * 1000;
 const TOUCH_INTERVAL_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -64,6 +93,7 @@ const newToken = (): string => crypto.randomBytes(32).toString("base64url");
 const LOCK_MS = config.lockHours * HOUR_MS;
 const FAILURE_WINDOW_MS = config.lockHours * HOUR_MS;
 const attemptKey = (email: string): string => `login:${email}`;
+const factorKey = (userId: number): string => `totp:${userId}`;
 const sourcePrefix = (email: string): string => `login-ip:${email}|`;
 
 const loginLock = (email: string, ip: string): number => Math.max(lockedUntil(attemptKey(email)), lockedUntil(sourcePrefix(email) + ip));
@@ -88,6 +118,11 @@ const lockMessage = (until: number): string => {
     minute: "2-digit",
   }).format(until);
   return `Zu viele Fehlversuche. Der Zugang ist bis ${when} Uhr gesperrt. Mit „Passwort vergessen“ kannst du die Sperre aufheben.`;
+};
+
+const factorLockMessage = (until: number): string => {
+  const when = new Intl.DateTimeFormat("de-DE", { timeZone: config.timezone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(until);
+  return `Zu viele falsche Codes. Die Anmeldung mit der App ist bis ${when} Uhr gesperrt. Ein Administrator kann sie entsperren.`;
 };
 
 const failureMessage = (base: string, failures: number): string => {
@@ -180,6 +215,96 @@ const cookieOptions = {
 const sessionLifetime = (createdAt: number, now: number): number =>
   Math.min(now + config.sessionIdleHours * HOUR_MS, createdAt + config.sessionMaxHours * HOUR_MS);
 
+const notify = (email: string, what: string): void => {
+  sendMail(securityMail(email, what)).catch((error: unknown) => {
+    console.error("[auth] Hinweis-Mail konnte nicht gesendet werden:", error instanceof Error ? error.message : error);
+  });
+};
+
+const deviceExpiry = (createdAt: number, now: number): number =>
+  Math.min(now + config.deviceTrustDays * DAY_MS, createdAt + config.deviceTrustMaxDays * DAY_MS);
+
+const deviceToken = (req: Request): string | null => {
+  const token = req.cookies?.[DEVICE_COOKIE];
+  return typeof token === "string" && token.length >= 20 && token.length <= 100 ? token : null;
+};
+
+const setDeviceCookie = (res: Response, token: string, expiresAt: number): void => {
+  res.cookie(DEVICE_COOKIE, token, { ...cookieOptions, maxAge: Math.max(0, expiresAt - Date.now()) });
+};
+
+const forgetDeviceCookie = (res: Response): void => {
+  if (deviceToken(res.req)) res.clearCookie(DEVICE_COOKIE, cookieOptions);
+};
+
+const trustDevice = (req: Request, res: Response, user: UserRow): void => {
+  const previous = deviceToken(req);
+  if (previous) deleteDevice(sha256(previous));
+  const token = newToken();
+  const now = Date.now();
+  const expiresAt = deviceExpiry(now, now);
+  insertDevice(sha256(token), user.id, deviceFamily(req.get("user-agent")), expiresAt);
+  setDeviceCookie(res, token, expiresAt);
+  notify(user.email, "Ein neues Gerät wurde für dein Plaudi-Konto gemerkt. Dort reicht ab jetzt das Passwort ohne zweiten Faktor.");
+};
+
+const useTrustedDevice = (req: Request, res: Response, user: UserRow): boolean => {
+  const token = deviceToken(req);
+  if (!token) return false;
+  const hash = sha256(token);
+  const now = Date.now();
+  const device = findDevice(hash);
+  if (!device) {
+    const rotated = findRotatedDevice(hash);
+    if (rotated?.user_id === user.id) {
+      deleteUserDevices(user.id);
+      deleteUserSessions(user.id);
+      forgetDeviceCookie(res);
+      console.warn(`[auth] verbrauchtes Geräte-Token von ${req.ip ?? "unknown"}, alle Geräte von ${user.email} vergessen`);
+      notify(user.email, "Ein bereits verbrauchtes Geräte-Merkmal wurde erneut benutzt. Vorsichtshalber wurden alle gemerkten Geräte vergessen und alle Sitzungen beendet.");
+    }
+    return false;
+  }
+  if (device.user_id !== user.id) return false;
+  if (device.expires_at <= now || device.family !== deviceFamily(req.get("user-agent"))) {
+    deleteDevice(hash);
+    forgetDeviceCookie(res);
+    return false;
+  }
+  const next = newToken();
+  const expiresAt = deviceExpiry(device.created_at, now);
+  rotateDevice(hash, sha256(next), expiresAt);
+  setDeviceCookie(res, next, expiresAt);
+  return true;
+};
+
+const startSession = (req: Request, res: Response, user: UserRow): void => {
+  clearAttempts(attemptKey(user.email));
+  clearAttempts(sourcePrefix(user.email) + (req.ip ?? "unknown"));
+  deleteCode(user.email);
+  markLogin(user.id);
+  const token = newToken();
+  const now = Date.now();
+  insertSession(sha256(token), user.id, sessionLifetime(now, now), req.ip ?? null, req.get("user-agent") ?? null);
+  res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: config.sessionMaxHours * HOUR_MS });
+  console.log(`[auth] Anmeldung von ${user.email}`);
+};
+
+const checkAuthenticator = (user: UserRow, input: string): boolean => {
+  if (!user.totp_secret) return false;
+  const recovery = normalizeRecoveryCode(input);
+  if (recovery) {
+    if (!useRecoveryCode(user.id, recoveryHash(user.id, recovery))) return false;
+    notify(user.email, `Ein Wiederherstellungscode wurde benutzt. Übrig: ${countRecoveryCodes(user.id)}.`);
+    return true;
+  }
+  const secretText = openSecret(user.id, user.totp_secret);
+  const step = secretText ? matchTotp(secretText, input, user.totp_last_step) : null;
+  if (step === null) return false;
+  setTotpStep(user.id, step);
+  return true;
+};
+
 const authenticate = (req: Request, extend: boolean): { user: AuthUser; sessionId: string } | null => {
   const token = req.cookies?.[COOKIE_NAME];
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
@@ -189,6 +314,11 @@ const authenticate = (req: Request, extend: boolean): { user: AuthUser; sessionI
   const now = Date.now();
   if (session.expires_at <= now || session.created_at + config.sessionMaxHours * HOUR_MS <= now) {
     deleteSession(id);
+    return null;
+  }
+  if (deviceFamily(session.user_agent) !== deviceFamily(req.get("user-agent"))) {
+    deleteSession(id);
+    console.warn(`[auth] Sitzung von ${session.email} mit anderem Gerätetyp von ${req.ip ?? "unknown"} beendet`);
     return null;
   }
   if (extend && now - session.last_seen > TOUCH_INTERVAL_MS) touchSession(id, sessionLifetime(session.created_at, now));
@@ -331,6 +461,19 @@ export const authRouter = (): Router => {
       return;
     }
     const now = Date.now();
+    if (useTrustedDevice(req, res, user)) {
+      startSession(req, res, user);
+      res.json({ step: "done", user: publicUser(user) });
+      return;
+    }
+    const challenge = newToken();
+    const expiresAt = now + config.codeTtlMinutes * 60 * 1000;
+    const answer = { step: "code", challenge, ttlMinutes: config.codeTtlMinutes, rememberDays: Math.round(config.deviceTrustDays) };
+    if (user.totp_secret) {
+      putCode(email, newToken(), sha256(challenge), expiresAt);
+      res.json({ ...answer, method: "totp" });
+      return;
+    }
     const last = lastSent.get(email);
     if ((last && now - last < RESEND_COOLDOWN_MS) || !codesPerEmail.allow(email)) {
       res.status(429).json({ error: "Zu viele Codes angefordert. Bitte kurz warten." });
@@ -338,12 +481,11 @@ export const authRouter = (): Router => {
     }
     lastSent.set(email, now);
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
-    const challenge = newToken();
-    putCode(email, codeHash(email, code), sha256(challenge), now + config.codeTtlMinutes * 60 * 1000);
+    putCode(email, codeHash(email, code), sha256(challenge), expiresAt);
     sendMail(loginCodeMail(email, code, config.codeTtlMinutes)).catch((error: unknown) => {
       console.error("[auth] Code-Mail konnte nicht gesendet werden:", error instanceof Error ? error.message : error);
     });
-    res.json({ step: "code", challenge, ttlMinutes: config.codeTtlMinutes });
+    res.json({ ...answer, method: "mail" });
   }));
 
   router.post("/verify", (req, res) => {
@@ -358,7 +500,7 @@ export const authRouter = (): Router => {
     const invalid = (): void => {
       res.status(401).json({ error: GENERIC_CODE_ERROR });
     };
-    if (!email || !/^\d{6}$/.test(code) || challenge.length < 20 || challenge.length > 100) {
+    if (!email || !(/^\d{6}$/.test(code) || normalizeRecoveryCode(code)) || challenge.length < 20 || challenge.length > 100) {
       invalid();
       return;
     }
@@ -369,13 +511,23 @@ export const authRouter = (): Router => {
     }
     const row = getCode(email);
     const user = findUserByEmail(email);
+    const factorLocked = user?.totp_secret && row && safeEqual(sha256(challenge), row.challenge_hash) ? lockedUntil(factorKey(user.id)) : 0;
+    if (factorLocked) {
+      res.status(423).json({ error: factorLockMessage(factorLocked), lockedUntil: factorLocked });
+      return;
+    }
     const usable = Boolean(row && user && row.expires_at > Date.now() && row.attempts < MAX_ATTEMPTS);
     const codeMatches = safeEqual(codeHash(email, code), row?.code_hash ?? dummyHash);
     const challengeMatches = safeEqual(sha256(challenge), row?.challenge_hash ?? sha256("none"));
     if (row && challengeMatches) bumpCodeAttempts(email);
-    if (!usable || !codeMatches || !challengeMatches || !user) {
+    const accepted = usable && challengeMatches && user ? (user.totp_secret ? checkAuthenticator(user, code) : codeMatches) : false;
+    if (!accepted || !user) {
       console.warn(`[auth] fehlgeschlagene Code-Prüfung von ${ip}`);
       if (row && challengeMatches) {
+        if (user?.totp_secret) {
+          const factor = recordFailure(factorKey(user.id), MAX_FACTOR_FAILURES, FAILURE_WINDOW_MS, LOCK_MS);
+          if (factor.lockedUntil) notify(user.email, "Nach vielen falschen Codes ist die Anmeldung mit der Authenticator-App vorübergehend gesperrt. Jemand kennt dein Passwort.");
+        }
         const result = recordLoginFailure(email, ip);
         if (result.lockedUntil) {
           deleteCode(email);
@@ -388,16 +540,10 @@ export const authRouter = (): Router => {
       invalid();
       return;
     }
-    clearAttempts(attemptKey(email));
-    clearAttempts(sourcePrefix(email) + ip);
-    deleteCode(email);
-    markLogin(user.id);
-    const token = newToken();
-    const now = Date.now();
-    insertSession(sha256(token), user.id, sessionLifetime(now, now), req.ip ?? null, req.get("user-agent") ?? null);
-    res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: config.sessionMaxHours * HOUR_MS });
-    console.log(`[auth] Anmeldung von ${user.email}`);
-    res.json({ ok: true, user: publicUser({ id: user.id, email: user.email, role: user.role }) });
+    clearAttempts(factorKey(user.id));
+    startSession(req, res, user);
+    if (req.body?.remember === true) trustDevice(req, res, user);
+    res.json({ ok: true, user: publicUser(user) });
   });
 
   router.post("/forgot", (req, res) => {
@@ -448,30 +594,116 @@ export const authRouter = (): Router => {
     setPasswordHash(user.id, await hashPassword(password));
     deleteCode(user.email);
     deleteUserSessions(user.id);
+    deleteUserDevices(user.id);
     clearAllLoginLocks(user.email);
     console.log(`[auth] Passwort von ${user.email} wurde gesetzt`);
     res.json({ ok: true });
   });
 
-  router.post("/password", requireAuth, oneAtATime((_req, res) => `change:${currentUser(res).id}`, async (req, res) => {
-    const me = currentUser(res);
-    const key = `change:${me.id}`;
-    const blockedUntil = lockedUntil(key);
-    if (blockedUntil) {
-      res.status(423).json({ error: lockMessage(blockedUntil), lockedUntil: blockedUntil });
-      return;
-    }
-    const current = typeof req.body?.current === "string" ? req.body.current : "";
-    const next = typeof req.body?.next === "string" ? req.body.next : "";
-    const user = findUserById(me.id);
-    const valid = current.length <= 128 && (await verifyPassword(current, user?.password_hash ?? DUMMY_HASH));
-    if (!user || !user.password_hash || !valid) {
-      const result = recordFailure(key, config.maxLoginFailures, FAILURE_WINDOW_MS, LOCK_MS);
-      if (result.lockedUntil) {
-        res.status(423).json({ error: lockMessage(result.lockedUntil), lockedUntil: result.lockedUntil });
+  const account = (handler: (req: Request, res: Response, user: UserRow) => Promise<void>) =>
+    oneAtATime((_req, res) => `change:${currentUser(res).id}`, async (req, res) => {
+      const blockedUntil = lockedUntil(`change:${currentUser(res).id}`);
+      if (blockedUntil) {
+        res.status(423).json({ error: lockMessage(blockedUntil), lockedUntil: blockedUntil });
         return;
       }
-      res.status(403).json({ error: failureMessage("Das aktuelle Passwort ist falsch.", result.failures) });
+      const user = findUserById(currentUser(res).id);
+      if (!user) {
+        res.status(401).json({ error: "Nicht angemeldet." });
+        return;
+      }
+      await handler(req, res, user);
+    });
+
+  const reject = (res: Response, user: UserRow, message: string): void => {
+    const result = recordFailure(`change:${user.id}`, config.maxLoginFailures, FAILURE_WINDOW_MS, LOCK_MS);
+    if (result.lockedUntil) {
+      res.status(423).json({ error: lockMessage(result.lockedUntil), lockedUntil: result.lockedUntil });
+      return;
+    }
+    res.status(403).json({ error: failureMessage(message, result.failures) });
+  };
+
+  const passwordMatches = async (user: UserRow, input: unknown): Promise<boolean> => {
+    const password = typeof input === "string" ? input : "";
+    const valid = password.length <= 128 && (await verifyPassword(password, user.password_hash ?? DUMMY_HASH));
+    return Boolean(user.password_hash) && valid;
+  };
+
+  const secondFactorChanged = (res: Response, user: UserRow, what: string): void => {
+    deleteSessionsExcept(user.id, res.locals.sessionId as string);
+    deleteUserDevices(user.id);
+    deleteCode(user.email);
+    clearAttempts(`change:${user.id}`);
+    forgetDeviceCookie(res);
+    notify(user.email, what);
+    console.log(`[auth] ${user.email}: ${what}`);
+  };
+
+  router.get("/security", requireAuth, (_req, res) => {
+    const user = findUserById(currentUser(res).id);
+    res.json({
+      method: user?.totp_secret ? "totp" : "mail",
+      recoveryLeft: countRecoveryCodes(currentUser(res).id),
+      devices: countDevices(currentUser(res).id),
+    });
+  });
+
+  router.post("/devices/forget", requireAuth, (_req, res) => {
+    deleteUserDevices(currentUser(res).id);
+    forgetDeviceCookie(res);
+    res.json({ ok: true });
+  });
+
+  router.post("/totp/setup", requireAuth, account(async (req, res, user) => {
+    if (!(await passwordMatches(user, req.body?.password))) {
+      reject(res, user, "Das Passwort ist falsch.");
+      return;
+    }
+    if (user.totp_secret) {
+      res.status(409).json({ error: "Die Authenticator-App ist bereits eingerichtet." });
+      return;
+    }
+    const secretText = newTotpSecret();
+    setTotpPending(user.id, sealSecret(user.id, secretText), Date.now() + ENROLMENT_MS);
+    res.json({ secret: secretText, ...enrolment(user.email, secretText) });
+  }));
+
+  router.post("/totp/enable", requireAuth, account(async (req, res, user) => {
+    const pending = user.totp_pending && (user.totp_pending_expires ?? 0) > Date.now() ? openSecret(user.id, user.totp_pending) : null;
+    if (!pending || user.totp_secret) {
+      res.status(400).json({ error: "Die Einrichtung ist abgelaufen. Bitte neu beginnen." });
+      return;
+    }
+    const step = matchTotp(pending, typeof req.body?.code === "string" ? req.body.code.trim() : "", 0);
+    if (step === null) {
+      reject(res, user, "Der Code passt nicht. Stimmt die Uhrzeit auf dem Telefon?");
+      return;
+    }
+    const recoveryCodes = newRecoveryCodes();
+    enableTotp(user.id, step, recoveryCodes.map((code) => recoveryHash(user.id, normalizeRecoveryCode(code) as string)));
+    secondFactorChanged(res, user, "Der zweite Faktor wurde auf eine Authenticator-App umgestellt.");
+    res.json({ recoveryCodes });
+  }));
+
+  router.post("/totp/disable", requireAuth, account(async (req, res, user) => {
+    if (!(await passwordMatches(user, req.body?.password))) {
+      reject(res, user, "Das Passwort ist falsch.");
+      return;
+    }
+    if (!checkAuthenticator(user, typeof req.body?.code === "string" ? req.body.code.trim() : "")) {
+      reject(res, user, "Der Code aus der App passt nicht.");
+      return;
+    }
+    disableTotp(user.id);
+    secondFactorChanged(res, user, "Der zweite Faktor wurde wieder auf E-Mail-Codes umgestellt.");
+    res.json({ ok: true });
+  }));
+
+  router.post("/password", requireAuth, account(async (req, res, user) => {
+    const next = typeof req.body?.next === "string" ? req.body.next : "";
+    if (!(await passwordMatches(user, req.body?.current))) {
+      reject(res, user, "Das aktuelle Passwort ist falsch.");
       return;
     }
     const problem = validatePassword(next, user.email);
@@ -479,9 +711,11 @@ export const authRouter = (): Router => {
       res.status(400).json({ error: problem });
       return;
     }
-    clearAttempts(key);
+    clearAttempts(`change:${user.id}`);
     setPasswordHash(user.id, await hashPassword(next));
     deleteSessionsExcept(user.id, res.locals.sessionId as string);
+    deleteUserDevices(user.id);
+    forgetDeviceCookie(res);
     console.log(`[auth] ${user.email} hat das Passwort geändert`);
     res.json({ ok: true });
   }));
@@ -495,6 +729,8 @@ export const authRouter = (): Router => {
 
   router.post("/logout-all", requireAuth, (_req, res) => {
     deleteUserSessions(currentUser(res).id);
+    deleteUserDevices(currentUser(res).id);
+    forgetDeviceCookie(res);
     res.clearCookie(COOKIE_NAME, cookieOptions);
     res.json({ ok: true });
   });
@@ -505,8 +741,9 @@ export const authRouter = (): Router => {
 export const adminRouter = (): Router => {
   const router = express.Router();
 
-  const view = (user: { id: number; email: string; role: string; created_at: number; last_login: number | null; password_hash: string | null }) => ({
-    locked_until: Math.max(lockedUntil(attemptKey(user.email)), lockedUntilByPrefix(sourcePrefix(user.email))) || null,
+  const view = (user: UserRow) => ({
+    second_factor: user.totp_secret ? "totp" : "mail",
+    locked_until: Math.max(lockedUntil(attemptKey(user.email)), lockedUntil(factorKey(user.id)), lockedUntilByPrefix(sourcePrefix(user.email))) || null,
     id: user.id,
     email: user.email,
     role: user.role,
@@ -548,12 +785,34 @@ export const adminRouter = (): Router => {
     }
     resetPassword(target.id);
     deleteUserSessions(target.id);
+    deleteUserDevices(target.id);
     deleteCode(target.email);
     clearAllLoginLocks(target.email);
     clearAttempts(`change:${target.id}`);
     const link = issueResetMail(target.id, target.email, true);
     console.log(`[admin] ${currentUser(res).email} hat das Passwort von ${target.email} zurückgesetzt`);
     res.json({ ok: true, link });
+  });
+
+  router.post("/users/:id/reset-second-factor", (req, res) => {
+    const target = findUserById(Number(req.params.id));
+    if (!target) {
+      res.status(404).json({ error: "Benutzer nicht gefunden." });
+      return;
+    }
+    if (target.id === currentUser(res).id) {
+      res.status(400).json({ error: "Deinen eigenen zweiten Faktor änderst du unter Konto." });
+      return;
+    }
+    disableTotp(target.id);
+    clearAttempts(factorKey(target.id));
+    deleteUserSessions(target.id);
+    deleteUserDevices(target.id);
+    deleteCode(target.email);
+    clearAttempts(`change:${target.id}`);
+    notify(target.email, "Ein Administrator hat deinen zweiten Faktor auf E-Mail-Codes zurückgesetzt.");
+    console.log(`[admin] ${currentUser(res).email} hat den zweiten Faktor von ${target.email} zurückgesetzt`);
+    res.json({ ok: true });
   });
 
   router.post("/users/:id/unlock", (req, res) => {
@@ -563,6 +822,7 @@ export const adminRouter = (): Router => {
       return;
     }
     clearAllLoginLocks(target.email);
+    clearAttempts(factorKey(target.id));
     clearAttempts(`change:${target.id}`);
     console.log(`[admin] ${currentUser(res).email} hat die Sperre von ${target.email} aufgehoben`);
     res.json({ ok: true });

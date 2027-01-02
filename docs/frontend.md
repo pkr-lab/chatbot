@@ -7,6 +7,7 @@ React 19, TypeScript, Vite. Quellcode in `frontend/src`, Build nach `frontend/di
 | Datei | Aufgabe |
 | --- | --- |
 | `main.tsx` | Startet den Bootstrap-Request noch vor dem Rendern und lädt den Markdown-Chunk im Leerlauf vor |
+| `components/SecondFactor.tsx` | Authenticator-App einrichten und abschalten, gemerkte Geräte vergessen (in den Einstellungen) |
 | `App.tsx` | Zustände Laden, Anmeldung, Fehler, bereit. Das Layout (`Shell`) fügt Seitenleiste, Chat und Eingabe zusammen |
 | `api.ts` | REST-Client, Bootstrap-Prefetch, SSE-Parser (`streamRequest`) |
 | `hooks/useChatApp.ts` | Gesamte Logik: Chats, Nachrichten, Streaming, Abbruch, Wiederholen, Suche, Kontext |

@@ -3,6 +3,7 @@ import { api } from "../api";
 import type { AuthUser, Settings } from "../types";
 import { Modal } from "./Modal";
 import { PasswordField } from "./PasswordField";
+import { SecondFactor } from "./SecondFactor";
 
 interface SettingsDialogProps {
   user: AuthUser;
@@ -110,6 +111,7 @@ export const SettingsDialog = ({ user, settings, onSave, onClose }: SettingsDial
             Passwort ändern
           </button>
         </form>
+        <SecondFactor />
         <button type="button" className="secondary fit" onClick={logoutEverywhere}>
           Auf allen Geräten abmelden
         </button>

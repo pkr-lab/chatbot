@@ -121,7 +121,8 @@ Hinweise:
 | `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_TOKEN` | leer | Anbindung an einen bestehenden Mail-Dienst, siehe [anmeldung.md](anmeldung.md) |
 | `MAIL_FROM` | `Plaudi <no-reply@localhost>` | Absender |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | leer, `587`, leer, leer, `false` | SMTP-Zugang, STARTTLS wird erzwungen |
-| `SESSION_IDLE_HOURS`, `SESSION_MAX_HOURS` | `3`, `24` | Inaktivität, nach der eine Sitzung abläuft, und absolute Höchstdauer |
+| `SESSION_IDLE_HOURS`, `SESSION_MAX_HOURS` | `168`, `720` | Inaktivität, nach der eine Sitzung abläuft, und absolute Höchstdauer |
+| `DEVICE_TRUST_DAYS`, `DEVICE_TRUST_MAX_DAYS` | `30`, `180` | Wie lange ein gemerktes Gerät ohne zweiten Faktor auskommt, gleitend und höchstens |
 | `CODE_TTL_MINUTES` | `10` | Gültigkeit eines Codes |
 | `CODE_RESEND_SECONDS` | `30` | Wartezeit zwischen zwei Codes je Adresse |
 | `CODE_REQUESTS_PER_HOUR` | `5` | Codes pro Adresse und Stunde |

@@ -1,9 +1,9 @@
 # Sicherheitsbewertung
 
-Stand der Prüfung: automatisierte Tests (`backend/tests/security.mjs`, 95 Prüfungen, und `backend/tests/session-expiry.mjs`) plus Durchsicht des Codes. `npm audit` meldet für Backend und Frontend keine bekannten Schwachstellen in den Produktionsabhängigkeiten.
+Stand der Prüfung: automatisierte Tests (`backend/tests/security.mjs`, `backend/tests/second-factor.mjs` (Gerät merken, kopierte Cookies, Authenticator-App) und `backend/tests/session-expiry.mjs`) plus Durchsicht des Codes. `npm audit` meldet für Backend und Frontend keine bekannten Schwachstellen in den Produktionsabhängigkeiten.
 
 ```bash
-cd backend && node tests/security.mjs
+cd backend && npm run build && node tests/security.mjs && node tests/second-factor.mjs
 ```
 
 Der Test startet einen Server mit Webhook-Mailempfänger und prüft unter anderem:
@@ -30,7 +30,9 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 
 ## Bekannte Grenzen
 
-- **Mail als zweiter Faktor.** Wer Passwort und Postfach besitzt, kommt rein. Die Passwort-Zurücksetzen-Funktion hängt am Postfach. Ein Authenticator (TOTP) wäre ein von der Mail unabhängiger zweiter Faktor und ist eine mögliche Erweiterung.
+- **Mail als zweiter Faktor.** Bei Konten ohne Authenticator-App kommt rein, wer das Postfach besitzt, denn Passwort-Reset und Code gehen dorthin. Für Administratoren die App einrichten.
+- **Keine echte Gerätebindung.** „Gerät“ heißt: Cookie plus Betriebssystem und Browserfamilie. Wer die Cookies stiehlt und den User-Agent nachahmt, ist nicht unterscheidbar. Ein gestohlenes Sitzungs-Cookie gilt dann ohne Passwort bis zu 7 Tage ungenutzt bzw. 30 Tage insgesamt, ein Geräte-Cookie zusammen mit dem Passwort ohne zweiten Faktor. Abhilfe wären Passkeys (WebAuthn).
+- **Lange Sitzungen.** NIST SP 800-63B empfiehlt für diese Stufe eine erneute Anmeldung nach spätestens 24 Stunden. Plaudi erlaubt bewusst 30 Tage. Kürzer geht über `SESSION_IDLE_HOURS` und `SESSION_MAX_HOURS`.
 - **Sperrung durch Dritte.** Wer eine E-Mail-Adresse kennt, kann das Konto nur mit 20 Fehleingaben von mindestens sieben IP-Adressen für 24 Stunden sperren. Der Zugriff selbst wird dadurch nicht möglich. Administratoren und der Reset per Mail heben die Sperre auf.
 - **Begrenzungen im Arbeitsspeicher.** Sie gelten je Container und werden bei einem Neustart zurückgesetzt. Mehrere Container hinter einem Load Balancer würden sie nicht teilen.
 - **Keine Protokollierung ins Audit-System.** Anmeldungen und Admin-Aktionen stehen im Container-Log, ohne Codes.
@@ -43,7 +45,9 @@ Für den Betrieb im Internet **geeignet, wenn die Bedingungen unten erfüllt sin
 | --- | --- |
 | Zugang | Allowlist, Passwort (scrypt) plus Einmalcode (HMAC, an den Ablauf gebunden), Sperre nach 3 Fehlversuchen je IP oder 20 je Konto für 24 Stunden (persistent), keine Benutzer-Enumeration |
 | Passwort-Reset | Einmal-Link per Mail im URL-Fragment, nur als Hash gespeichert, beendet alle Sitzungen |
-| Sitzung | Zufallstoken 256 Bit, Hash in der Datenbank, serverseitig widerrufbar, Idle- und Höchstdauer |
+| Sitzung | Zufallstoken 256 Bit, Hash in der Datenbank, serverseitig widerrufbar, Idle- und Höchstdauer, an den Gerätetyp gebunden |
+| Gemerktes Gerät | nur nach vollem zweiten Faktor, ersetzt nie das Passwort, Token rotiert, Wiederverwendung beendet alles |
+| Authenticator | TOTP, Einmalnutzung je Zeitschritt, Schlüssel verschlüsselt, eigene Sperre nach 10 Fehlern |
 | Cookie | `HttpOnly`, `SameSite=Strict`, `Secure` und `__Host-` hinter HTTPS |
 | Angriffe von Webseiten | Herkunftsprüfung (`Origin`, `Sec-Fetch-Site`), strenge CSP, `X-Frame-Options`, HSTS hinter HTTPS |
 | Daten | Trennung nach Benutzer bei jeder Abfrage, Löschung per Kaskade |

@@ -82,3 +82,10 @@ export const loginCodeMail = (to: string, code: string, ttlMinutes: number): Mai
   const html = frame(`<p>Dein Anmeldecode:</p><p style="font-size:32px;letter-spacing:6px;font-weight:700">${code}</p><p>Der Code ist ${minutes} Minuten gültig und kann nur einmal verwendet werden.</p><p style="color:#666">Wenn du dich nicht anmelden wolltest, ändere dein Passwort.</p>`);
   return { to, subject: `Dein Plaudi-Code: ${code}`, text, html };
 };
+
+export const securityMail = (to: string, what: string): Mail => {
+  const advice = "Warst du das nicht, ändere sofort dein Passwort und melde dich in den Einstellungen auf allen Geräten ab.";
+  const text = `${what}\n\n${advice}`;
+  const html = frame(`<p>${what}</p><p style="color:#666">${advice}</p>`);
+  return { to, subject: "Plaudi: Änderung an deiner Anmeldung", text, html };
+};
